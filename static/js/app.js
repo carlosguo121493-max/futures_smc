@@ -8013,7 +8013,7 @@ function updateSessPlanBar() {
   }
   const carryHtml = edPlan
     ? `<div class="sess-plan-carry"><span class="spc-tag">带入执行方案</span>${planBits.join(' · ') || '仅带方向与时段'}</div>`
-    : `<div class="sess-plan-carry warn"><span class="spc-tag warn">未做${dir === 'long' ? '做多' : '做空'}体检</span>只带方向、时段与 POC；先点左侧体检可把执行方案一起带过去</div>`;
+    : `<div class="sess-plan-carry warn"><span class="spc-tag warn">未做${dir === 'long' ? '做多' : '做空'}体检</span><span>只带方向、时段与 POC；<button type="button" class="sess-go-entry" id="sessGoEntryBtn" data-dir="${dir}">去${dir === 'long' ? '做多' : '做空'}体检</button></span></div>`;
   const pocHtml = pc.poc != null
     ? `<div class="sess-plan-poc">当前 POC <b>${_pgNum(pc.poc)}</b>${pc.price != null ? ` · 现价 <b>${_pgNum(pc.price)}</b>` : ''}${pc.dist_pct != null ? ` · 距 POC <b class="${pc.dist_pct >= 0 ? 'up' : 'down'}">${pc.dist_pct > 0 ? '+' : ''}${pc.dist_pct}%</b>` : ''}<small>近${pc.lookback || 48}根5分钟成交量密集区</small></div>`
     : '';
@@ -8027,6 +8027,10 @@ function updateSessPlanBar() {
       ${pocHtml}
     </div>
     <button type="button" id="sessAddPlanBtn" class="btn-mini sess-add-plan">＋ 加到明日规划</button>`;
+  const goBtn = $('sessGoEntryBtn');
+  if (goBtn) goBtn.addEventListener('click', () => {
+    if (typeof checkEntry === 'function') checkEntry(goBtn.dataset.dir || dir);
+  });
   const btn = $('sessAddPlanBtn');
   if (btn) btn.addEventListener('click', () => {
     const ok = addPlanEntry({

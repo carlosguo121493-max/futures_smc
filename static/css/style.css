@@ -2546,6 +2546,10 @@ tr:hover td{background:rgba(56,189,248,.04)}
 .sess-plan-carry b{color:#e0f2fe;font-family:var(--mono);font-size:9.5px}
 .spc-tag{font-size:7.5px;font-weight:700;color:#7ee6c0;background:rgba(46,230,168,.12);border:1px solid rgba(46,230,168,.25);border-radius:4px;padding:0 5px;white-space:nowrap}
 .sess-plan-carry.warn{color:var(--text3)}
+.sess-go-entry{margin-left:0;padding:2px 8px;border-radius:5px;font-size:8.8px;font-weight:700;font-family:inherit;color:#7dd3fc;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.45);cursor:pointer;line-height:1.4;white-space:nowrap}
+.sess-go-entry:hover{background:rgba(56,189,248,.26)}
+.sess-go-entry:active{transform:scale(.96)}
+.sess-go-entry:disabled{opacity:.55;cursor:default}
 .spc-tag.warn{color:#fcd34d;background:rgba(251,191,36,.1);border-color:rgba(251,191,36,.25)}
 .sess-plan-poc{margin-top:3px;font-size:9px;color:var(--text3)}
 .sess-plan-poc b{font-family:var(--mono);color:#c4b5fd;font-size:9.5px}
