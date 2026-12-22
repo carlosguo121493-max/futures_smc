@@ -7637,6 +7637,13 @@ function _syncSessPickUI(set, allKeys) {
   const cnt = $('sessSelCount'); if (cnt) cnt.textContent = `${set.size}/${allKeys.length}`;
   const hint = document.querySelector('.sess-pick-hint small');
   if (hint) hint.innerHTML = `点波浪图或表格里的时段可增/删选中；已选 <em id="sessSelCount">${set.size}/${allKeys.length}</em>${subset ? ' · 下方明细与「趋势趋同」总结已按所选时段重算' : ' · 全部时段（点时段可排除）'}`;
+  const tg = $('sessSelToggle');
+  if (tg) {
+    const ic = tg.querySelector('.sess-pick-ico');
+    if (ic) ic.textContent = subset ? '☐' : '☑';
+    tg.classList.toggle('all', !subset);
+    tg.title = subset ? '点此选中全部时段' : '点此只保留默认重点时段（切回单选）';
+  }
   const bar = document.querySelector('.sess-pick-hint');
   if (bar) {
     let rb = $('sessSelAll');
@@ -7678,6 +7685,26 @@ function resetSessSel() {
   const set = new Set(allKeys);
   if (__sessCtx && (!__sessCtx.sel || !set.has(__sessCtx.sel))) __sessCtx.sel = allKeys[0] || '';
   _syncSessPickUI(set, allKeys);
+  renderSessDetail();
+  updateSessPlanBar();
+  applySessSummary();
+}
+
+// 「时段多选」按钮: 全部时段 ⇄ 仅默认重点时段（可点，状态实时反映）
+function toggleSessMulti() {
+  if (!__sessCtx || !state.sessionData) return;
+  const allKeys = (__sessCtx.slots || []).map(s => s.key);
+  if (!allKeys.length) return;
+  const set = _sessSelSet(allKeys);
+  if (set.size >= allKeys.length) {
+    const keep = (__sessCtx.defaultKey && allKeys.includes(__sessCtx.defaultKey)) ? __sessCtx.defaultKey : allKeys[0];
+    _saveSessSel([keep], allKeys);
+    __sessCtx.sel = keep;
+    _syncSessPickUI(new Set([keep]), allKeys);
+  } else {
+    resetSessSel();
+    return;
+  }
   renderSessDetail();
   updateSessPlanBar();
   applySessSummary();
@@ -7733,10 +7760,9 @@ function renderSession(d) {
   const selSet = _sessSelSet(allSlotKeys);
   const isSubset = selSet.size < allSlotKeys.length;
   const initSel = selSet.has(defaultSlot) ? defaultSlot : (allSlotKeys.find(k => selSet.has(k)) || defaultSlot);
-  __sessCtx = { slots, syncMap, hotSet, quietSet, params: d.params || {}, sel: initSel, marks };
+  __sessCtx = { slots, syncMap, hotSet, quietSet, params: d.params || {}, sel: initSel, marks, defaultKey: defaultSlot };
   const multiBar = `<div class="sess-multi-bar sess-pick-hint">
-      <span class="sess-pick-ico">☑</span>
-      <b>时段多选</b>
+      <button type="button" class="sess-pick-toggle${isSubset ? '' : ' all'}" id="sessSelToggle" title="${isSubset ? '点此选中全部时段' : '点此只保留默认重点时段（切回单选）'}"><span class="sess-pick-ico">${isSubset ? '☐' : '☑'}</span>时段多选</button>
       <small>点波浪图或表格里的时段可增/删选中；已选 <em id="sessSelCount">${selSet.size}/${allSlotKeys.length}</em>${isSubset ? ' · 下方明细与「趋势趋同」总结已按所选时段重算' : ' · 全部时段（点时段可排除）'}</small>
       ${isSubset ? '<button type="button" class="sess-pick-reset" id="sessSelAll">恢复全选</button>' : ''}
     </div>`;
@@ -7887,10 +7913,6 @@ function renderSession(d) {
   body.innerHTML = `
     ${daysPicker}
     ${multiBar}
-    <div class="sess-advice">
-      <span class="sess-advice-tag">盯盘建议</span>
-      <div>${d.advice || ''}</div>
-    </div>
     <div class="sess-legend">
       <span><i class="sl-burst"></i>异变率(该时段强度≥${d.params.burst_th}的K线占比)</span>
       <span><i class="sl-calm"></i>盘整率(强度&lt;${d.params.calm_th}的K线占比)</span>
@@ -7930,7 +7952,9 @@ function renderSession(d) {
   body.querySelectorAll('.sess-day-btn').forEach(btn => {
     btn.addEventListener('click', () => setSessionDays(btn.dataset.days));
   });
-  // 恢复全选按钮(初始为子集时存在)
+  // 「时段多选」切换按钮 + 恢复全选按钮
+  const selTg = $('sessSelToggle');
+  if (selTg) selTg.addEventListener('click', toggleSessMulti);
   const selAllBtn = $('sessSelAll');
   if (selAllBtn) selAllBtn.addEventListener('click', resetSessSel);
   applySessSummary();

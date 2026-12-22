@@ -1383,6 +1383,10 @@ tr:hover td{background:rgba(56,189,248,.04)}
 /* 简化多选: 与单选共用一套点击交互, 选中集驱动下方总结 */
 .sess-pick-hint{background:rgba(56,189,248,.05);border-color:rgba(56,189,248,.2)}
 .sess-pick-ico{color:#7dd3fc;font-size:12px}
+.sess-pick-toggle{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;font-size:10px;font-weight:700;color:#bae6fd;background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.38);border-radius:6px;padding:4px 9px;cursor:pointer;line-height:1.2;white-space:nowrap;font-family:inherit}
+.sess-pick-toggle:hover{background:rgba(56,189,248,.2)}
+.sess-pick-toggle:active{transform:scale(.97)}
+.sess-pick-toggle.all{border-color:rgba(56,189,248,.62);background:rgba(56,189,248,.16)}
 .sess-pick-hint>b{color:#bae6fd;font-size:10px;font-weight:700;flex:0 0 auto}
 .sess-pick-hint>small em{color:#7dd3fc;font-style:normal;font-weight:700}
 .sess-pick-reset{font-size:9.5px;font-weight:700;color:#7dd3fc;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.45);
