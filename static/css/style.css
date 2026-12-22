@@ -624,9 +624,9 @@ tr:hover td{background:rgba(56,189,248,.04)}
   background:rgba(19,28,48,.95);backdrop-filter:blur(12px);
   border:1px solid var(--border-bright);color:var(--text);
   padding:13px 26px;border-radius:8px;box-shadow:var(--shadow),0 0 20px rgba(56,189,248,.15);
-  font-size:13px;opacity:0;transition:.3s;z-index:999;
+  font-size:13px;opacity:0;transition:.3s;z-index:999;pointer-events:none;
 }
-.toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1;pointer-events:auto}
 .toast.success{border-color:var(--down);box-shadow:0 0 20px rgba(46,230,168,.2)}
 .toast.error{border-color:var(--up);box-shadow:0 0 20px rgba(255,91,110,.2)}
 
