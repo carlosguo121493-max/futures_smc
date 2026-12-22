@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingBottom="1.5dp"
+    android:paddingTop="1.5dp">
+
+    <TextView
+        android:id="@+id/row_dir"
+        android:layout_width="22dp"
+        android:layout_height="20dp"
+        android:layout_alignParentLeft="true"
+        android:layout_alignParentTop="true"
+        android:background="@drawable/badge_long"
+        android:gravity="center"
+        android:text="多"
+        android:textColor="#ffffff"
+        android:textSize="10sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/row_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="8dp"
+        android:layout_toRightOf="@id/row_dir"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:text=""
+        android:textColor="#e8eefc"
+        android:textSize="11.5sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/row_detail"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/row_name"
+        android:layout_marginLeft="8dp"
+        android:layout_marginTop="1dp"
+        android:layout_toRightOf="@id/row_dir"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:minLines="1"
+        android:text=""
+        android:textColor="#93a4c4"
+        android:textSize="9.5sp" />
+</RelativeLayout>

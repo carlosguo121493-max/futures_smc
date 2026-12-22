@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="theme-color" content="#0b1220" />
+<title>期货复盘 · Android 版下载</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; padding: 18px 16px 40px; background: #0b1220; color: #e2e8f0;
+         font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; }
+  .wrap { max-width: 460px; margin: 0 auto; }
+  .badge { display: inline-block; font-size: 11px; letter-spacing: .5px; color: #7dd3fc;
+           background: rgba(56,189,248,.12); border: 1px solid rgba(56,189,248,.35);
+           padding: 3px 10px; border-radius: 999px; margin-bottom: 10px; }
+  h1 { font-size: 21px; margin: 0 0 6px; letter-spacing: .3px; }
+  .sub { font-size: 12.5px; color: #8fa1c0; line-height: 1.7; margin: 0 0 16px; }
+  .card { background: #111b2e; border: 1px solid #243450; border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+  .btn { display: block; width: 100%; text-align: center; text-decoration: none;
+         background: linear-gradient(135deg,#0ea5e9,#2563eb); color: #fff; font-size: 16px;
+         font-weight: 700; padding: 15px 12px; border-radius: 12px; letter-spacing: .5px;
+         border: 0; cursor: pointer; }
+  .btn:active { filter: brightness(.92); }
+  .btn.done { background: linear-gradient(135deg,#16a34a,#15803d); }
+  .meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: #7c8db0; margin-top: 10px; }
+  .hint { font-size: 11.5px; color: #8fa1c0; line-height: 1.65; margin: 10px 0 0; }
+  .qrbox { display: flex; gap: 14px; align-items: center; }
+  .qrbox img { width: 112px; height: 112px; border-radius: 10px; background: #fff; padding: 4px; flex: none; }
+  .qrtext { font-size: 12px; color: #93a4c4; line-height: 1.75; }
+  .qrtext b { color: #e2e8f0; }
+  .urlrow { display: flex; gap: 8px; align-items: center; }
+  .url { flex: 1; min-width: 0; font-size: 11.5px; color: #93a4c4; background: #0b1424;
+         border: 1px solid #243450; border-radius: 9px; padding: 9px 10px;
+         overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .copy { flex: none; font-size: 12px; font-weight: 600; color: #7dd3fc; background: rgba(56,189,248,.12);
+          border: 1px solid rgba(56,189,248,.35); border-radius: 9px; padding: 9px 12px; cursor: pointer; }
+  .copy:active { filter: brightness(.9); }
+  h2 { font-size: 13px; margin: 0 0 10px; color: #cbd5e1; font-weight: 600; }
+  ol { margin: 0; padding-left: 18px; font-size: 12.5px; color: #93a4c4; line-height: 2; }
+  ol b { color: #e2e8f0; }
+  .warn { font-size: 11.5px; color: #fbbf24; background: rgba(251,191,36,.08);
+          border: 1px solid rgba(251,191,36,.25); border-radius: 10px; padding: 10px 12px; line-height: 1.7; margin-bottom: 14px; display: none; }
+  .warn.show { display: block; }
+  .backup { display: block; text-align: center; text-decoration: none; font-size: 13px; font-weight: 600;
+            color: #cbd5e1; background: #16233a; border: 1px solid #2b3d5c; border-radius: 11px;
+            padding: 12px 10px; }
+  .backup:active { filter: brightness(.94); }
+  .backup small { display: block; font-weight: 400; font-size: 11px; color: #7c8db0; margin-top: 4px; }
+  details { background: #111b2e; border: 1px solid #243450; border-radius: 12px; padding: 11px 13px; margin-bottom: 14px; }
+  summary { font-size: 12px; color: #8fa1c0; cursor: pointer; outline: none; }
+  .kv { margin-top: 9px; font-size: 11px; color: #7c8db0; line-height: 1.9; word-break: break-all; }
+  .kv b { color: #cbd5e1; font-weight: 500; }
+  .back { display: inline-block; margin-top: 18px; font-size: 12.5px; color: #7c8db0; text-decoration: none; }
+  .toast { position: fixed; left: 50%; bottom: 34px; transform: translate(-50%, 12px); opacity: 0;
+           background: rgba(15,23,42,.96); border: 1px solid #2b3d5c; color: #e2e8f0;
+           font-size: 12.5px; padding: 9px 15px; border-radius: 999px; pointer-events: none;
+           transition: all .22s ease; z-index: 20; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="badge">ANDROID · 桌面小部件版</div>
+  <h1>期货复盘 Android 安装包</h1>
+  <p class="sub">App 内是底部导航栏的原生化布局，各分析板块标题带彩色状态徽章（红多 / 绿空 / 黄警示）一眼可辨，刷新/更新等操作按钮改为图标；另有两张 Android 桌面卡片：「明日推荐」和「闹铃规划」，都<b>按闹铃时间先后排序</b>（最多 15 条，可拉伸放大）。规划里的每个时段会自动设为 <b>App 内置提醒</b>（时段前 10 分钟由系统通知栏提醒），无需再下载日历 .ics 文件。新增 <b>信号动态通知</b>：打开 App 或每天收盘后自动检查，持仓入场/止损/止盈时通知你。体积小，仅申请到点提醒所需的通知权限。</p>
+
+  <div class="warn" id="inappTip">
+    你正在 App 的内置浏览器里打开本页，可能无法直接下载。<br>
+    请点右上角「···」选择<b>「在浏览器中打开」</b>，或点下方「复制链接」后粘贴到手机系统浏览器。
+  </div>
+
+  <div class="card">
+    <a class="btn" id="dlBtn" href="/download/app.apk" download="FuturesPlanner.apk">⬇ 下载 APK 安装包（70 KB）</a>
+    <div class="meta"><span id="verLine">v1.7.3 · Android 7.0+</span><span>更新于 2026-12-21</span></div>
+    <p class="hint" id="dlHint">点击后如没有反应，可长按按钮选「在浏览器打开」，或用下方下载链接 / 二维码 / 备用通道。</p>
+  </div>
+
+  <div class="card">
+    <h2>下载链接</h2>
+    <div class="urlrow">
+      <div class="url" id="dlUrl">/download/app.apk</div>
+      <button class="copy" id="copyBtn" type="button">复制链接</button>
+    </div>
+    <p class="hint">复制到手机系统浏览器地址栏打开，会直接开始下载 APK。</p>
+  </div>
+
+  <div class="card">
+    <div class="qrbox">
+      <img src="/static/android_qr.png?v=1" alt="下载页二维码" />
+      <div class="qrtext"><b>手机扫这个码</b><br>用相机扫码后在<b>系统浏览器</b>打开本页下载；电脑上也能扫码直接传到手机。</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>备用通道</h2>
+    <a class="backup" href="https://www.workbuddy.cn/space/d/ldTgJ12oE5GTXGsmVHMrs1" target="_blank" rel="noopener" id="backupLink">
+      云盘下载（ZIP 压缩包 · v1.7.3）
+      <small>如果直链始终下不下来，用这个备用地址</small>
+    </a>
+  </div>
+
+  <div class="card">
+    <h2>安装步骤</h2>
+    <ol>
+      <li>用<b>手机系统浏览器</b>（Chrome / 自带浏览器）打开本页，点上面蓝色按钮下载 APK；</li>
+      <li>点通知栏/下载记录里的 <b>FuturesPlanner.apk</b>；</li>
+      <li>如提示「禁止安装未知应用」，按提示<b>允许此来源</b>后再安装；</li>
+      <li>回到桌面<b>长按空白处 → 小部件/卡片</b> → 选「期货复盘」，把「明日推荐」「闹铃规划」两张卡片拖到桌面；</li>
+      <li>「明日推荐」显示刷新出的推荐品种（方向/挂单/止损/止盈/评分）；「闹铃规划」显示你加的条目、<b>提醒日期</b>及每条<b>提前10分钟的提醒时刻</b>；</li>
+      <li><b>闹钟提醒：</b>在「交易复盘 → 闹钟提醒」里选<b>日期（默认今天，可改到之后交易日，周末可先设周一）</b>、品种、方向与时段后加入；App 会按所选日期，在每个时段<b>提前 10 分钟</b>由系统通知提醒（该日期时点过了就不会再响）。首次会弹出<b>通知权限</b>申请，请点<b>「允许」</b>。点「闹钟提醒」右上角 ⏰ 可查看已设提醒、同步状态或去开启通知权限；</li>
+      <li>在 App 里增删规划、点「刷新推荐」后，回到桌面卡片会<b>自动同步</b>（也可等 30 分钟自动刷新）。</li>
+    </ol>
+  </div>
+
+  <details>
+    <summary>安装包信息与校验值</summary>
+    <div class="kv">
+      <b>文件名：</b>FuturesPlanner.apk<br>
+      <b>大小：</b>75,300 字节（约 74 KB）<br>
+      <b>版本：</b>v1.7.3（versionCode 11）<br>
+      <b>包名：</b>com.futures.analyzer<br>
+      <b>最低系统：</b>Android 7.0（API 24）<br>
+      <b>桌面卡片：</b>明日推荐 / 闹铃规划（两张，最多显示 15 条，<b>都按闹铃时间先后排序</b>，可拉伸放大）<br>
+      <b>内置提醒：</b>按所选日期，闹钟提醒各时段前 10 分钟系统通知（一次性日期提醒，过期不响）<br>
+      <b>自动清理：</b>闹钟<b>过期或当天全部提醒完后自动删除</b>，不再留在列表与桌面卡片（旧的无日期数据仍每日顺延）<br>
+      <b>信号动态通知：</b>打开 App 时检查 + 每天收盘后定时轮询，持仓入场/止损/止盈时汇总通知（在交易复盘页开启）<br>
+      <b>App 内 UI：</b>底部导航栏（走势分析 / 市场扫描 / 交易复盘）<br>
+      <b>SHA-256：</b>35dc83a21107dc1c5bd04dee1916c0605097c980696a24b1b94f144f01e83c46
+    </div>
+  </details>
+
+  <a class="back" href="/">← 返回网页版</a>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+  (function () {
+    // 保留 sharecode 等参数，避免下载地址被网关 403
+    var q = location.search || '';
+    var dlUrl = location.origin + '/download/app.apk' + q;
+    var pageUrl = location.origin + '/download' + q;
+    var dlBtn = document.getElementById('dlBtn');
+    var dlUrlBox = document.getElementById('dlUrl');
+    var back = document.querySelector('a.back');
+    if (dlBtn) dlBtn.href = '/download/app.apk' + q;
+    if (back) back.href = '/' + q;
+    if (dlUrlBox) dlUrlBox.textContent = dlUrl;
+
+    var ua = navigator.userAgent || '';
+    if (/MicroMessenger|QQ\/|MQQBrowser|DingTalk|Weibo/i.test(ua)) {
+      var tip = document.getElementById('inappTip');
+      if (tip) tip.classList.add('show');
+    }
+
+    function toast(msg) {
+      var t = document.getElementById('toast');
+      if (!t) return;
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(t._tm);
+      t._tm = setTimeout(function () { t.classList.remove('show'); }, 1800);
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(function () { toast('链接已复制'); }, fallback);
+      } else {
+        fallback();
+      }
+      function fallback() {
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          toast('链接已复制');
+        } catch (e) {
+          toast('复制失败，请长按上方链接手动复制');
+        }
+      }
+    }
+
+    var copyBtn = document.getElementById('copyBtn');
+    if (copyBtn) copyBtn.addEventListener('click', function () {
+      copyText(dlUrl);
+    });
+
+    if (dlBtn) dlBtn.addEventListener('click', function () {
+      var hint = document.getElementById('dlHint');
+      dlBtn.textContent = '⏳ 正在开始下载…';
+      setTimeout(function () {
+        dlBtn.classList.add('done');
+        dlBtn.textContent = '✓ 已发起下载 · 查看通知栏';
+        if (hint) hint.textContent = '若通知栏没有出现下载任务：请用下方「复制链接」到系统浏览器打开，或用云盘备用通道。';
+      }, 900);
+    });
+  })();
+</script>
+</body>
+</html>

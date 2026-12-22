@@ -1,0 +1,287 @@
+# -*- coding: utf-8 -*-
+"""
+蓄势度 (Breakout Readiness): 描述品种「还没走、但快要走出幅度」的临界状态。
+
+与既有扫描体系正交: clarity / continuity / forecast_1w 挑的是「已经在走的趋势」,
+本模块挑的是「波动压缩待发、需要紧跟观察」的品种。
+
+四维度加权 (0-100):
+  压缩分 30%  20日箱体宽度在近250日的分位(越低越压缩) + 压缩持续天数
+  集中分 25%  筹码峰集中度(峰区量占比 + 现价贴近POC) × 峰型系数(单峰/宽峰/双峰)
+  试探分 25%  边界刺探次数(倒U型: 1~2次最优, ≥4次降级) + 收回确认
+  能量分 20%  量比回升 + 增仓 + 波动率离底微抬(静态压缩不足以说明「即将」)
+
+不预判方向, 只给双向触发价/失效价/量度目标; 已放量突破则标记「已释放」移出观察清单。
+"""
+from __future__ import annotations
+from typing import Dict, List, Optional
+import numpy as np
+import pandas as pd
+
+WIN = 20          # 盘整区间窗口
+PROFILE_LOOKBACK = 60
+PROFILE_BINS = 48
+
+
+def _clamp(v: float, lo: float = 0.0, hi: float = 100.0) -> float:
+    return float(max(lo, min(hi, v)))
+
+
+def analyze_readiness(bars: List[Dict], options: Optional[Dict] = None) -> Dict:
+    """输入日线 bars(list of dict: time/open/high/low/close/volume/hold), 输出蓄势结构。
+    options: 可选, options.analyze_options() 的结果, 用于「期权确认」修正(±8分)。"""
+    unavailable = {
+        "available": False, "score": 0, "state": "none", "state_cn": "数据不足",
+        "reason": "日线数据不足(需≥60根)", "sub": {},
+    }
+    if not bars or len(bars) < 60:
+        return unavailable
+    try:
+        return _compute(bars, options)
+    except Exception as e:                       # 单品种失败不影响全市场扫描
+        return {**unavailable, "reason": f"计算失败: {str(e)[:80]}"}
+
+
+def _volume_profile(bars: List[Dict]) -> Optional[Dict]:
+    """近60根按价格分桶的成交量分布(近端加权), 返回 POC / 峰区占比 / 峰型。"""
+    seg = bars[-PROFILE_LOOKBACK:]
+    lo = min(b["low"] for b in seg)
+    hi = max(b["high"] for b in seg)
+    if hi <= lo:
+        return None
+    step = (hi - lo) / PROFILE_BINS
+    vals = np.zeros(PROFILE_BINS, dtype=float)
+    m = len(seg)
+    for i, b in enumerate(seg):
+        v = (b.get("volume") or 0) * (0.4 + 0.6 * (i / max(1, m - 1)))
+        if v <= 0:
+            continue
+        k1 = max(0, int((b["low"] - lo) / step))
+        k2 = min(PROFILE_BINS - 1, int((b["high"] - lo) / step))
+        if k2 < k1:
+            k2 = k1
+        vals[k1:k2 + 1] += v / (k2 - k1 + 1)
+    sm = np.convolve(vals, np.ones(3) / 3, mode="same")
+    total = float(sm.sum())
+    if total <= 0:
+        return None
+    k = int(np.argmax(sm))
+    poc = lo + (k + 0.5) * step
+    # 峰区 = POC ±1.5% 价格(至少1桶); 峰区量占比越高 = 成本越集中
+    half = max(1, int(0.015 * poc / step))
+    a, z = max(0, k - half), min(PROFILE_BINS, k + half + 1)
+    peak_ratio = float(sm[a:z].sum() / total)
+    # 峰型: 统计 ≥55% 峰值的连通块, 区分单峰密集 / 宽峰分散 / 双峰分歧
+    above = sm >= sm[k] * 0.55
+    blocks, st = [], None
+    for j in range(PROFILE_BINS + 1):
+        on = j < PROFILE_BINS and bool(above[j])
+        if on and st is None:
+            st = j
+        if not on and st is not None:
+            blocks.append((st, j))
+            st = None
+    widths = [e - s for s, e in blocks]
+    maxw = max(widths) if widths else 0
+    if len(blocks) >= 2 and sum(widths) >= 3:
+        shape, coef = "双峰分歧", 0.62
+    elif maxw / PROFILE_BINS > 0.32:
+        shape, coef = "宽峰分散", 0.68
+    else:
+        shape, coef = "单峰密集", 1.0
+    return {"poc": float(poc), "peak_ratio": peak_ratio,
+            "peak_shape": shape, "shape_coef": coef}
+
+
+def _probe_stats(bars: List[Dict], range_high: float, range_low: float, atr: float) -> Dict:
+    """边界刺探: 长影线触及区间边界但收盘收回。次数呈倒U型(反复试探多为派发)。"""
+    seg = bars[-WIN:]
+    rng = max(1e-9, range_high - range_low)
+    up = dn = rec = tot = 0
+    for b in seg:
+        o, c = float(b["open"]), float(b["close"])
+        h, l = float(b["high"]), float(b["low"])
+        body = abs(c - o)
+        uw, lw = h - max(o, c), min(o, c) - l
+        thr = max(1.0 * body, 0.45 * atr)
+        hit_up = uw > thr and h >= range_high - 0.15 * rng and c < range_high - 0.02 * rng
+        hit_dn = lw > thr and l <= range_low + 0.15 * rng and c > range_low + 0.02 * rng
+        # 收回需退回箱体内至少 1/4, 仅贴着边界不算有效收回
+        if hit_up:
+            up += 1
+            tot += 1
+            rec += int(c < range_high - 0.25 * rng)
+        if hit_dn:
+            dn += 1
+            tot += 1
+            rec += int(c > range_low + 0.25 * rng)
+    cnt = up + dn
+    if cnt == 0:
+        u = 18.0
+    elif cnt == 1:
+        u = 72.0
+    elif cnt == 2:
+        u = 100.0
+    elif cnt == 3:
+        u = 58.0
+    else:
+        u = 22.0
+    recover = rec / tot * 100 if tot else 50.0
+    if up and dn:
+        d = "双向"
+    elif up:
+        d = "上沿"
+    elif dn:
+        d = "下沿"
+    else:
+        d = "无"
+    return {"count": cnt, "up": up, "down": dn, "dir": d,
+            "recover": recover, "score": 0.6 * u + 0.4 * recover}
+
+
+def _compute(bars: List[Dict], options: Optional[Dict] = None) -> Dict:
+    closes = np.array([b["close"] for b in bars], dtype=float)
+    highs = np.array([b["high"] for b in bars], dtype=float)
+    lows = np.array([b["low"] for b in bars], dtype=float)
+    vols = np.array([b.get("volume", 0) or 0 for b in bars], dtype=float)
+    holds = np.array([b.get("hold", 0) or 0 for b in bars], dtype=float)
+    price = float(closes[-1])
+    if price <= 0:
+        raise ValueError("最新价异常")
+
+    # ---- 1. 波动压缩: 20日箱体宽度的历史分位 + 连续压缩天数 ----
+    roll_hi = pd.Series(highs).rolling(WIN).max().to_numpy()
+    roll_lo = pd.Series(lows).rolling(WIN).min().to_numpy()
+    width = (roll_hi - roll_lo) / closes * 100
+    width[:WIN - 1] = np.nan
+    hist = width[-250:]
+    hist = hist[~np.isnan(hist)]
+    w_now = float(width[-1]) if not np.isnan(width[-1]) else float(np.nanmean(hist))
+    pctile = float((hist <= w_now).sum() / len(hist) * 100) if len(hist) else 50.0
+    q35 = float(np.percentile(hist, 35)) if len(hist) else w_now
+    days = 0
+    for v in width[::-1]:
+        if np.isnan(v):
+            break
+        if float(v) <= q35 * 1.02:
+            days += 1
+        else:
+            break
+    compress = 0.6 * (100 - pctile) + 0.4 * min(days / 10, 1) * 100
+
+    # ---- ATR(用于影线阈值与触发价缓冲) ----
+    prev_c = np.concatenate(([closes[0]], closes[:-1]))
+    tr = np.maximum.reduce([highs - lows, np.abs(highs - prev_c), np.abs(lows - prev_c)])
+    # 用近20根 TR 的中位数, 避免单根极端影线把阈值整体抬高而漏检试探
+    atr = float(np.median(tr[-20:]))
+    if atr <= 0:
+        atr = price * 0.01
+
+    # ---- 盘整区间与「已释放」判定 ----
+    seg = bars[-WIN:]
+    range_high = float(max(b["high"] for b in seg))
+    range_low = float(min(b["low"] for b in seg))
+    rng = max(1e-9, range_high - range_low)
+    prev_high = float(max(b["high"] for b in bars[-WIN - 1:-1]))
+    prev_low = float(min(b["low"] for b in bars[-WIN - 1:-1]))
+    # 释放需「价格越界 + 放量」双重确认, 避免普通日波动误判为已启动
+    breakout = price > prev_high + 0.008 * price or price < prev_low - 0.008 * price
+    v20_all = float(np.mean(vols[-20:])) if len(vols) >= 20 else 0.0
+    volume_confirm = v20_all > 0 and float(vols[-1]) / v20_all > 1.25
+    released = bool(breakout and volume_confirm)
+
+    # ---- 2. 筹码集中度 ----
+    vp = _volume_profile(bars)
+    if vp:
+        dist = abs(price - vp["poc"]) / rng
+        concentrate = (0.6 * _clamp(vp["peak_ratio"] / 0.35 * 100)
+                       + 0.4 * (1 - min(1.0, dist)) * 100) * vp["shape_coef"]
+    else:
+        vp = {"poc": price, "peak_ratio": 0.0, "peak_shape": "无分布", "shape_coef": 1.0}
+        concentrate = 40.0
+
+    # ---- 3. 边界试探 ----
+    probe = _probe_stats(bars, range_high, range_low, atr)
+
+    # ---- 4. 能量边际: 量比回升 / 增仓 / 波动率离底微抬 ----
+    v5, v20 = float(np.mean(vols[-5:])), float(np.mean(vols[-20:]))
+    vr = v5 / v20 if v20 > 0 else 1.0
+    h5, h20 = float(np.mean(holds[-5:])), float(np.mean(holds[-20:]))
+    hold_chg = (h5 / h20 - 1) * 100 if h20 > 0 else 0.0
+    w_prev = float(width[-6]) if len(width) > 6 and not np.isnan(width[-6]) else w_now
+    lift = (w_now / w_prev - 1) * 100 if w_prev > 0 else 0.0
+    vol_score = _clamp((vr - 0.6) / 0.7 * 100)        # 量比1.0→57, 1.3+→满
+    hold_score = _clamp((hold_chg + 2) / 5 * 100)     # 连续合约持仓变化小, 用±2~3%标定
+    lift_score = _clamp(100 - abs(lift - 8) * 2.2)    # 箱体宽度温和松动最理想
+    if pctile > 75:                                   # 波动已放大 = 已释放
+        lift_score *= 0.2
+    energy = 0.35 * vol_score + 0.25 * hold_score + 0.40 * lift_score
+    if pctile < 35 and lift > 0:                      # 刚从压缩低位松动 = 临界加成
+        energy = min(100.0, energy + 12)
+
+    # ---- 合成 / 状态机 ----
+    score = 0.30 * compress + 0.25 * concentrate + 0.25 * probe["score"] + 0.20 * energy
+    if days > 25 and energy < 45:        # 时间衰减: 压缩太久且无量能 = 僵尸横盘
+        score *= 0.85
+    if released:                         # 已走出区间, 不再是「待发」
+        score *= 0.55
+    score_base = round(_clamp(score), 1)
+
+    # ---- 期权确认(单独一层, 最多 ±8 分): 只在未释放时修正 ----
+    # 期权反映「别人怎么想」, 与技术面正交: 只用于确认/否决, 不预测方向。
+    opt_confirm, opt_adj = None, 0.0
+    if options and options.get("available") and options.get("confirm"):
+        opt_confirm = options["confirm"]
+        if not released:
+            try:
+                opt_adj = max(-8.0, min(8.0, float(opt_confirm.get("score") or 0)))
+            except (TypeError, ValueError):
+                opt_adj = 0.0
+    score = round(_clamp(score_base + opt_adj), 1)
+
+    if released:
+        state, state_cn = "released", "已释放·移出观察"
+    elif score >= 70 and energy >= 48:
+        state, state_cn = "critical", "临界·重点盯"
+    elif score >= 50:
+        state, state_cn = "coiling", "压缩蓄势"
+    else:
+        state, state_cn = "none", "暂无蓄势"
+
+    buf = 0.15 * atr
+    trigger_up, trigger_down = range_high + buf, range_low - buf
+    stop_up, stop_down = range_low - buf, range_high + buf
+    target_up, target_down = trigger_up + rng, trigger_down - rng
+    measured_pct = rng / price * 100
+
+    note = (
+        f"近{WIN}日箱体 {range_low:.2f}~{range_high:.2f}(宽 {measured_pct:.2f}%)，"
+        f"波动压缩至近250日 {pctile:.0f} 分位并持续 {days} 天；"
+        f"筹码{vp['peak_shape']}（POC {vp['poc']:.2f}，峰区量占 {vp['peak_ratio'] * 100:.0f}%）；"
+        f"边界试探 {probe['count']} 次（{probe['dir']}，收回率 {probe['recover']:.0f}%）；"
+        f"5/20日量比 {vr:.2f}，持仓变化 {hold_chg:+.1f}%。"
+    )
+    return {
+        "available": True, "score": score, "state": state, "state_cn": state_cn,
+        "score_base": score_base, "option_adj": round(opt_adj, 1),
+        "option_confirm": opt_confirm,
+        "sub": {
+            "compress": round(compress, 1), "concentrate": round(concentrate, 1),
+            "probe": round(probe["score"], 1), "energy": round(energy, 1),
+        },
+        "price": round(price, 2),
+        "range_high": round(range_high, 2), "range_low": round(range_low, 2),
+        "range_width_pct": round(rng / price * 100, 2),
+        "poc": round(vp["poc"], 2), "peak_ratio": round(vp["peak_ratio"] * 100, 1),
+        "peak_shape": vp["peak_shape"],
+        "probe_count": probe["count"], "probe_up": probe["up"], "probe_down": probe["down"],
+        "probe_dir": probe["dir"], "probe_recover": round(probe["recover"], 1),
+        "compress_days": days, "width_pctile": round(pctile, 1),
+        "atr_pct": round(atr / price * 100, 2),
+        "vol_ratio": round(vr, 2), "hold_chg": round(hold_chg, 2),
+        "trigger_up": round(trigger_up, 2), "trigger_down": round(trigger_down, 2),
+        "stop_up": round(stop_up, 2), "stop_down": round(stop_down, 2),
+        "target_up": round(target_up, 2), "target_down": round(target_down, 2),
+        "measured_pct": round(measured_pct, 2),
+        "note": note,
+    }

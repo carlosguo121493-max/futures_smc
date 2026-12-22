@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#0b1220</color>
+    <color name="panel">#111b2e</color>
+    <color name="accent">#38bdf8</color>
+</resources>

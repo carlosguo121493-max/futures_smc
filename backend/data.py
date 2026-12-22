@@ -1,0 +1,275 @@
+# -*- coding: utf-8 -*-
+"""
+行情数据层: 基于 AKShare 获取国内期货品种、合约与 K 线数据。
+带内存缓存, 避免对上游接口的重复请求。
+"""
+from __future__ import annotations
+import time
+import json
+import os
+import threading
+from typing import Dict, List, Optional
+import pandas as pd
+
+try:
+    import akshare as ak
+except ImportError:
+    ak = None
+
+# 主力连续代码 -> 新浪品种中文名 (用于实时合约接口)
+_REALTIME_MAP_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "realtime_name_map.json")
+try:
+    with open(_REALTIME_MAP_PATH, "r", encoding="utf-8") as _f:
+        REALTIME_NAME = json.load(_f)
+except Exception:
+    REALTIME_NAME = {}
+
+# 品种别名: 支持用户常用简称搜索 (如"燃油" -> "燃料油")
+ALIASES = {
+    "燃油": "燃料油", "燃料油": "燃油", "原油": "上海原油", "上海原油": "原油",
+    "低硫燃油": "低硫燃料油", "棕榈": "棕榈油", "PP": "聚丙烯", "聚丙烯": "PP",
+    "塑料": "塑料", "LLDPE": "塑料", "玉米淀粉": "淀粉", "郑醇": "甲醇", "甲醇": "郑醇",
+    "苹果": "苹果", "沪铝": "铝", "铝": "沪铝", "沪铜": "铜", "铜": "沪铜",
+    "沪锌": "锌", "沪铅": "铅", "沪锡": "锡", "沪镍": "镍", "橡胶": "天然橡胶",
+    "天然橡胶": "橡胶", "20号胶": "20号胶", "二甲苯": "对二甲苯", "对二甲苯": "二甲苯",
+    "瓶片": "瓶片", "欧线": "集运指数欧线期货", "集运": "集运指数欧线期货",
+    "股指": "沪深300指数期货", "国债": "5年期国债期货",
+}
+
+# ---------------- 缓存 ----------------
+_cache: Dict[str, tuple] = {}
+_lock = threading.Lock()
+
+def _cached(key: str, ttl: int, fn):
+    now = time.time()
+    with _lock:
+        if key in _cache and now - _cache[key][0] < ttl:
+            return _cache[key][1]
+    value = fn()
+    with _lock:
+        _cache[key] = (now, value)
+    return value
+
+
+# ---------------- 品种列表 ----------------
+def list_varieties() -> List[Dict]:
+    """返回主力连续品种列表: [{symbol, name, exchange}]"""
+    def fetch():
+        if ak is None:
+            return []
+        try:
+            df = ak.futures_display_main_sina()
+            out = []
+            for _, r in df.iterrows():
+                name = str(r["name"]).replace("连续", "")
+                # 收集别名用于搜索
+                names = {name}
+                base = name.replace("期货", "")
+                names.add(base)
+                for k, v in ALIASES.items():
+                    if k == name or v == name:
+                        names.add(k)
+                        names.add(v)
+                out.append({
+                    "symbol": str(r["symbol"]),
+                    "name": name,
+                    "exchange": str(r["exchange"]).upper(),
+                    "continuous": str(r["symbol"]),  # 如 RB0
+                    "search": "|".join(names),  # 供前端搜索匹配
+                })
+            return out
+        except Exception as e:
+            print("list_varieties error:", e)
+            return []
+    return _cached("varieties", 3600, fetch)
+
+
+# ---------------- 具体月份合约 ----------------
+def _contracts_from_realtime(s: str) -> List[Dict]:
+    """首选: 新浪实时行情接口, 一次拿到该品种当前所有可交易合约(覆盖全部交易所)"""
+    name = REALTIME_NAME.get(s)
+    if not name or ak is None:
+        return []
+    try:
+        df = ak.futures_zh_realtime(symbol=name)
+        if df is None or df.empty:
+            return []
+        out = []
+        for _, r in df.iterrows():
+            code = str(r["symbol"]).upper()
+            cname = str(r.get("name", code))
+            out.append({
+                "symbol": code,
+                "name": cname,
+                "price": float(r["trade"]) if r.get("trade") else 0,
+                "volume": int(r["volume"]) if r.get("volume") else 0,
+                "is_continuous": code.endswith("0"),
+            })
+        return out
+    except Exception as e:
+        print("realtime contracts", s, name, "error:", str(e)[:100])
+        return []
+
+
+def _contracts_from_exchange(s: str, prefix: str) -> List[Dict]:
+    """备用: 各交易所合约信息接口"""
+    ex_map = {"SHFE": "shfe", "INE": "ine", "DCE": "dce",
+              "CZCE": "czce", "CFFEX": "cffex", "GFEX": "gfex"}
+    exchange = ""
+    for v in list_varieties():
+        if v["symbol"].upper() == s:
+            exchange = ex_map.get(v["exchange"], "")
+            break
+    date = time.strftime("%Y%m%d")
+    out = []
+    try:
+        if exchange == "shfe":
+            df = ak.futures_contract_info_shfe(date=date)
+            col = "合约代码"
+        elif exchange == "ine":
+            df = ak.futures_contract_info_ine(date=date)
+            col = "合约代码"
+        elif exchange == "dce":
+            df = ak.futures_contract_info_dce()
+            col = df.columns[0]
+        elif exchange == "czce":
+            df = ak.futures_contract_info_czce(date=date)
+            col = df.columns[0]
+        elif exchange == "cffex":
+            df = ak.futures_contract_info_cffex(date=date)
+            col = df.columns[0]
+        elif exchange == "gfex":
+            df = ak.futures_contract_info_gfex()
+            col = "合约代码" if "合约代码" in df.columns else df.columns[0]
+        else:
+            return []
+        mask = df[col].astype(str).str.upper().str.startswith(prefix)
+        for code in df.loc[mask, col]:
+            out.append({"symbol": str(code).upper(), "name": str(code)})
+    except Exception as e:
+        print("exchange contracts", s, exchange, "error:", str(e)[:100])
+    return out
+
+
+def _contracts_by_probe(s: str, prefix: str) -> List[Dict]:
+    """末级降级: 逐月探测日线接口"""
+    import datetime
+    now = datetime.datetime.now()
+    out = []
+    for delta in range(0, 18):
+        y = (now.year + (now.month - 1 + delta) // 12) % 100
+        m = (now.month - 1 + delta) % 12 + 1
+        code = f"{prefix.lower()}{y:02d}{m:02d}"
+        try:
+            df = ak.futures_zh_daily_sina(symbol=code)
+            if df is not None and len(df) > 5:
+                out.append({"symbol": code.upper(), "name": code.upper()})
+        except Exception:
+            pass
+    return out
+
+
+def list_contracts(symbol: str, variety_name: str = "") -> List[Dict]:
+    """
+    返回某品种的所有可交易月份合约 (覆盖全部交易所)。
+    数据源优先级: 新浪实时接口 → 交易所合约接口 → 逐月探测。
+    """
+    s = (symbol or "").strip().upper()
+    prefix = "".join(ch for ch in s if ch.isalpha())
+    if not prefix:
+        return []
+    def fetch():
+        contracts = _contracts_from_realtime(s)
+        if not contracts:
+            contracts = _contracts_from_exchange(s, prefix)
+        if not contracts:
+            contracts = _contracts_by_probe(s, prefix)
+        # 去重并按合约代码排序
+        seen = set()
+        uniq = []
+        for c in contracts:
+            if c["symbol"] not in seen:
+                seen.add(c["symbol"])
+                uniq.append(c)
+        uniq.sort(key=lambda x: x["symbol"])
+        return uniq[:36]
+    return _cached(f"contracts:{s}", 1800, fetch)
+
+
+# ---------------- K线数据 ----------------
+PERIOD_MAP = {
+    "1": "1", "5": "5", "15": "15", "30": "30", "60": "60",
+    "1m": "1", "5m": "5", "15m": "15", "30m": "30", "1h": "60",
+    "日线": "daily", "daily": "daily", "d": "daily",
+}
+
+def _normalize_bars(df: pd.DataFrame) -> List[Dict]:
+    bars = []
+    for _, r in df.iterrows():
+        bars.append({
+            "time": str(r.get("date", r.get("datetime", ""))),
+            "open": float(r.get("open", 0)),
+            "high": float(r.get("high", 0)),
+            "low": float(r.get("low", 0)),
+            "close": float(r.get("close", 0)),
+            "volume": float(r.get("volume", 0) or 0),
+            "hold": float(r.get("hold", 0) or 0),  # 持仓量
+        })
+    return bars
+
+def get_bars(symbol: str, period: str = "daily", limit: int = 240) -> List[Dict]:
+    """获取K线数据。period: daily 或 1/5/15/30/60 (分钟)"""
+    sym = (symbol or "").strip()
+    p = PERIOD_MAP.get(str(period).lower(), "daily")
+    key = f"bars:{sym}:{p}:{limit}"
+
+    def fetch():
+        if ak is None:
+            return []
+        try:
+            if p == "daily":
+                df = ak.futures_zh_daily_sina(symbol=sym)
+            else:
+                df = ak.futures_zh_minute_sina(symbol=sym, period=p)
+            if df is None or df.empty:
+                return []
+            bars = _normalize_bars(df)
+            # 过滤"未来时间"K线: 新浪30/60分钟线偶发返回时间戳超前于当前时刻的
+            # 未完成占位K线(如上午11点却标14:15), 这类K线会导致买卖点等信号时间异常。
+            # K线代表已发生的成交, 时间戳晚于当前时刻的一律剔除(留5分钟容差)。
+            if p != "daily":
+                from datetime import datetime
+                now = datetime.now()
+                valid = []
+                for b in bars:
+                    t = b.get("time", "")
+                    try:
+                        bt = datetime.strptime(t[:19], "%Y-%m-%d %H:%M:%S")
+                        if bt > now:
+                            from datetime import timedelta
+                            if bt - now > timedelta(minutes=5):
+                                continue
+                    except (ValueError, TypeError):
+                        pass  # 时间格式异常则保留, 交由上层处理
+                    valid.append(b)
+                bars = valid
+            return bars[-limit:] if len(bars) > limit else bars
+        except Exception as e:
+            print("get_bars error", sym, p, e)
+            return []
+    return _cached(key, 120, fetch)
+
+
+def get_quote(symbol: str) -> Dict:
+    """获取最新行情快照(基于日线最后一根)"""
+    bars = get_bars(symbol, "daily", 5)
+    if not bars:
+        return {}
+    last, prev = bars[-1], (bars[-2] if len(bars) > 1 else bars[-1])
+    change = last["close"] - prev["close"]
+    pct = change / prev["close"] * 100 if prev["close"] else 0
+    return {
+        "symbol": symbol, "time": last["time"], "price": last["close"],
+        "open": last["open"], "high": last["high"], "low": last["low"],
+        "change": round(change, 4), "pct": round(pct, 2),
+    }

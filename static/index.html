@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>期货 SMC + 缠论分析与复盘系统</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/style.css?v=20261222f">
+</head>
+<body>
+<div class="scanline"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">K</div>
+    <div>
+      <div class="brand-title">期货技术分析系统</div>
+      <div class="brand-sub">SMC × 缠论 · 走势研判与交易复盘</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <a class="topbar-apk" id="appDownloadLink" href="/download" title="下载 Android 安装包（含桌面明日规划卡片）">📱 安卓App</a>
+    <span class="status-dot"></span>
+    <span id="dataStatus">数据源：新浪期货（实时）</span>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" data-tab="analysis"><span class="tab-ico">📈</span><span class="tab-label">走势分析</span></button>
+  <button class="tab" data-tab="scan"><span class="tab-ico">🔭</span><span class="tab-label">市场扫描</span></button>
+  <button class="tab" data-tab="review"><span class="tab-ico">📋</span><span class="tab-label">交易复盘</span></button>
+</nav>
+
+<!-- ==================== 走势分析页 ==================== -->
+<main id="page-analysis" class="page active">
+  <aside class="sidebar">
+    <div class="panel">
+      <input type="text" id="varietySearch" class="search-input" placeholder="🔍 点击搜索品种名称/代码..." autocomplete="off">
+      <!-- 最近使用: 搜索框下方, 最多5个, 无小标题 -->
+      <div class="recent-varieties" id="recentVarieties" style="display:none">
+        <div class="recent-chips" id="recentChips"></div>
+      </div>
+      <!-- 搜索下拉候选: 默认隐藏, 点击搜索框后弹出 -->
+      <div id="varietyList" class="variety-list search-dropdown">
+        <div class="loading">正在加载品种列表...</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">选择合约 <span class="panel-hint" id="selectedVarietyName">—</span></div>
+      <div id="contractList" class="contract-list">
+        <div class="empty-hint">请先选择品种</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">分析设置</div>
+      <div class="period-group" id="periodGroup">
+        <button data-period="5">5分</button>
+        <button data-period="15">15分</button>
+        <button data-period="30">30分</button>
+        <button data-period="60">60分</button>
+        <button data-period="daily" class="active">日线</button>
+      </div>
+      <div class="setting-row">
+        <label>K线数量</label>
+        <select id="barLimit">
+          <option value="120">120 根</option>
+          <option value="240" selected>240 根</option>
+          <option value="400">400 根</option>
+        </select>
+      </div>
+      <div class="setting-row toggle-row">
+        <label><input type="checkbox" id="useSmc" checked> SMC 分析</label>
+        <label><input type="checkbox" id="useChan" checked> 缠论分析</label>
+      </div>
+      <div class="analysis-actions">
+        <button id="analyzeBtn" class="btn-primary">开始分析</button>
+        <div class="entry-btn-group" title="入场前体检：综合当前分析判断是否适合">
+          <button id="entryLongBtn" class="entry-btn long">做多</button>
+          <button id="entryShortBtn" class="entry-btn short">做空</button>
+        </div>
+      </div>
+      <div class="entry-hint">做多 / 做空 = 入场前体检，综合趋势、结构、位置与量能</div>
+    </div>
+  </aside>
+
+  <section class="content">
+    <div class="quote-bar" id="quoteBar">
+      <div class="quote-placeholder">选择品种与合约后点击「开始分析」</div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-toolbar">
+        <div class="chart-title" id="chartTitle">K线图表</div>
+        <span class="chart-tip">💡 点击图上的背驰/买卖点，查看止损止盈区域</span>
+        <div class="legend" id="chartLegend">
+          <span data-legend-layer="signals"><i class="dot bull"></i>看多信号</span>
+          <span data-legend-layer="signals"><i class="dot bear"></i>看空信号</span>
+          <span data-legend-layer="ob"><i class="dot ob"></i>订单块</span>
+          <span data-legend-layer="fvg"><i class="dot fvg"></i>缺口</span>
+          <span data-legend-layer="center"><i class="dot center"></i>中枢</span>
+          <span class="ma-key ma5" data-legend-layer="ma">━ MA5</span>
+          <span class="ma-key ma20" data-legend-layer="ma">━ MA20</span>
+          <span class="ma-key ma60" data-legend-layer="ma">━ MA60</span>
+          <span class="strength-key" data-legend-layer="signals" title="点位信号按强度分三档：强=亮色放大、中=正常、弱=半透明">强度 <b class="s3">强</b>/<b class="s2">中</b>/<b class="s1">弱</b></span>
+        </div>
+      </div>
+      <div class="layer-controls" id="layerControls">
+        <div class="layer-bar">
+          <button class="layer-toggle" id="layerToggle" aria-expanded="false">
+            <span>🎛 图层 / 指标</span><span class="layer-caret">▾</span>
+          </button>
+          <div class="chart-view-btns">
+            <button id="viewAllBtn" class="btn-view" title="显示全部K线">⤢ 全览</button>
+            <button id="viewLatestBtn" class="btn-view" title="回到最新K线">⇥ 最新</button>
+          </div>
+        </div>
+        <div class="layer-panels" id="layerPanels">
+          <div class="layer-row">
+            <span class="layer-group-label">信号</span>
+            <div class="layer-scroll">
+              <label><input type="checkbox" data-layer="bos"> 结构突破 BOS</label>
+              <label><input type="checkbox" data-layer="choch"> CHoCH 转势</label>
+              <label><input type="checkbox" data-layer="smctp"> SMC 买卖点</label>
+              <label><input type="checkbox" data-layer="ob"> 订单块</label>
+              <label><input type="checkbox" data-layer="fvg"> 公允价值缺口</label>
+              <label><input type="checkbox" data-layer="liquidity"> 流动性/扫单</label>
+              <label><input type="checkbox" data-layer="fractal"> 缠论分型</label>
+              <label><input type="checkbox" data-layer="divergence"> 缠论背驰/买卖点</label>
+              <label><input type="checkbox" data-layer="center"> 中枢</label>
+            </div>
+          </div>
+          <div class="layer-row">
+            <span class="layer-group-label">指标</span>
+            <div class="layer-scroll">
+              <label><input type="checkbox" data-layer="ma"> 均线 MA</label>
+              <label><input type="checkbox" data-layer="volume"> 成交量</label>
+              <label><input type="checkbox" data-layer="hold"> 持仓量</label>
+              <label><input type="checkbox" data-layer="macd"> MACD</label>
+              <label><input type="checkbox" data-layer="stops" title="止损单聚集区：按近期高低点、整数关口与触及次数估算的止损密集带；上方红色=空头止损，下方绿色=多头止损"> 止损聚集区</label>
+              <label><input type="checkbox" data-layer="chips"> 筹码峰</label>
+              <label><input type="checkbox" data-layer="readiness"> 蓄势区间/触发价</label>
+              <label><input type="checkbox" data-layer="keyprice" title="经典枢轴点：按上一根已完结K线的高/低/收推算 P 中枢、R1-R3 阻力、S1-S3 支撑，另标现价参照"> 关键价格</label>
+            </div>
+          </div>
+          <div class="layer-note" id="stopsNote" data-layer-note="stops" hidden>止损聚集区：<i class="stop-dot stop-up"></i>上方空头止损（上扫挤压） · <i class="stop-dot stop-down"></i>下方多头止损（下破踩踏）；标签数字为聚集强度（触及次数+新鲜度）。按近期高低点/整数位估算，非真实持仓数据。</div>
+          <div class="layer-note" id="keyPriceNote" data-layer-note="keyprice" hidden>关键价格：<i class="kp-dot kp-pivot"></i>P 枢轴中枢 · <i class="kp-dot kp-res"></i>R1/R2/R3 阻力 · <i class="kp-dot kp-sup"></i>S1/S2/S3 支撑 · <i class="kp-dot kp-last"></i>现价。按上一根K线高低收推算的经典枢轴点，为计划性参考位，不预测方向。</div>
+        </div>
+      </div>
+      <div id="chart"></div>
+    </div>
+
+    <div class="analysis-grid">
+      <div class="analysis-card" id="combinedCard">
+        <div class="card-head"><span class="card-icon">🎯</span> 综合研判 <span class="hd-chip" id="combinedChip"></span></div>
+        <div class="card-body" id="combinedBody">
+          <div class="empty-hint">等待分析结果...</div>
+        </div>
+      </div>
+      <div class="analysis-card">
+        <div class="card-head"><span class="card-icon">💹</span> SMC 结构 <span class="hd-chip" id="smcChip"></span></div>
+        <div class="card-body" id="smcBody"><div class="empty-hint">等待分析结果...</div></div>
+      </div>
+      <div class="analysis-card">
+        <div class="card-head"><span class="card-icon">〰️</span> 缠论结构 <span class="hd-chip" id="chanChip"></span></div>
+        <div class="card-body" id="chanBody"><div class="empty-hint">等待分析结果...</div></div>
+      </div>
+    </div>
+
+    <div class="signals-card">
+      <div class="card-head"><span class="card-icon">🔔</span> <span class="card-title-txt">关键信号</span> <span class="hd-chip" id="signalChip"></span> <span class="signal-total" id="signalTotal">0</span>
+        <div class="signal-filter" id="signalFilter">
+          <button data-filter="all" class="active">全部 <b data-count="all">0</b></button>
+          <button data-filter="bull">看多 <b data-count="bull">0</b></button>
+          <button data-filter="bear">看空 <b data-count="bear">0</b></button>
+        </div>
+      </div>
+      <div class="signals-table-wrap">
+        <table class="signals-table" id="signalsTable">
+          <thead><tr><th>时间</th><th>类型</th><th>方向</th><th>价位</th><th>强度</th><th>说明</th></tr></thead>
+          <tbody><tr><td colspan="6" class="empty-hint">等待分析结果...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="macro-card" id="macroCard">
+      <div class="card-head"><span class="card-icon">🌐</span> 宏观基本面分析
+        <span class="hd-chip" id="macroChip"></span>
+        <button id="loadMacroBtn" class="btn-icon" title="刷新宏观数据"><span>↻</span></button>
+      </div>
+      <div class="card-body" id="macroBody">
+        <div class="empty-hint">选择品种并加载后, 展示库存、持仓、趋势强度等宏观维度</div>
+      </div>
+    </div>
+
+    <div class="macro-card gap-card" id="gapCard">
+      <div class="card-head"><span class="card-icon">⏱️</span> 缝隙动能
+        <span class="hd-chip" id="gapChip"></span>
+        <span class="gap-sub" id="gapSub"></span>
+      </div>
+      <div class="card-body" id="gapBody">
+        <div class="empty-hint">选择品种并分析后自动计算（5 分钟线, 覆盖近约 3 周）</div>
+      </div>
+    </div>
+
+    <div class="macro-card burst-card" id="burstCard">
+      <div class="card-head"><span class="card-icon">⚡</span> 交易突变时段
+        <span class="hd-chip" id="burstChip"></span>
+        <span class="gap-sub" id="burstSub"></span></div>
+      <div class="card-body" id="burstBody">
+        <div class="empty-hint">选择品种并分析后自动计算（跟随当前K线周期，识别量/价/仓异常放大的时段）</div>
+      </div>
+    </div>
+
+    <div class="macro-card resonance-card" id="resonanceCard">
+      <div class="card-head"><span class="card-icon">🎯</span> 多周期共振
+        <span class="hd-chip" id="resonanceChip"></span>
+        <span class="gap-sub" id="resonanceSub"></span></div>
+      <div class="card-body" id="resonanceBody">
+        <div class="empty-hint">选择品种并分析后自动对齐（5/15/30/60分钟 + 日线，看多个周期是否在同一时段同时突变）</div>
+      </div>
+    </div>
+
+    <div class="macro-card intraday-card" id="intradayCard">
+      <div class="card-head"><span class="card-icon">📅</span> 今日走势复盘
+        <span class="hd-chip" id="intradayChip"></span>
+        <span class="gap-sub" id="intradaySub"></span>
+        <button id="loadIntradayBtn" class="btn-icon" title="刷新今日走势复盘"><span>↻</span></button>
+      </div>
+      <div class="card-body" id="intradayBody">
+        <div class="empty-hint">选择品种并分析后自动汇总（今日夜盘+日盘分钟线 · 逐段归因消息面/外盘/资金/技术位）</div>
+      </div>
+    </div>
+
+    <div class="macro-card history-card" id="historyCard">
+      <div class="card-head"><span class="card-icon">📚</span> 历史相似走势
+        <span class="hd-chip" id="historyChip"></span>
+        <span class="gap-sub" id="historySub"></span>
+        <button id="loadHistoryBtn" class="btn-icon" title="刷新历史相似走势"><span>↻</span></button>
+      </div>
+      <div class="card-body" id="historyBody">
+        <div class="empty-hint">选择品种并分析后自动匹配（近8年形态类比 · 相似日后续1/2/3日表现 · 涨跌概率）</div>
+      </div>
+    </div>
+
+    <div class="macro-card session-card" id="sessionCard">
+      <div class="card-head"><span class="card-icon">🕒</span> 时段规律 <span class="hd-chip" id="sessionChip"></span> <span class="gap-sub" id="sessionSub"></span></div>
+      <div class="card-body" id="sessionBody">
+        <div class="empty-hint">选择品种并分析后自动汇总（可选近5-10个交易日分钟线 · 异变/盘整高发时段 · 异变后走势概率）</div>
+      </div>
+    </div>
+
+    <div class="macro-card readiness-card" id="readinessCard">
+      <div class="card-head"><span class="card-icon">🎯</span> 蓄势观察
+        <span class="hd-chip" id="readinessChip"></span>
+        <span class="gap-sub" id="readinessSub"></span>
+      </div>
+      <div class="card-body" id="readinessBody">
+        <div class="empty-hint">选择品种并分析后自动计算（日线：波动压缩 / 筹码集中 / 边界试探 / 能量边际）</div>
+      </div>
+    </div>
+
+    <div class="macro-card fund-card" id="fundCard">
+      <div class="card-head"><span class="card-icon">📦</span> 品种基本面
+        <span class="hd-chip" id="fundChip"></span>
+        <span class="gap-sub" id="fundSub"></span>
+      </div>
+      <div class="card-body" id="fundBody">
+        <div class="empty-hint">分析后自动加载：库存 / 期限结构 / 仓单 / 明日事件 / 换月风险</div>
+      </div>
+    </div>
+
+    <div class="macro-card opt-card" id="optCard">
+      <div class="card-head"><span class="card-icon">⚖️</span> 期权定价
+        <span class="hd-chip" id="optChip"></span>
+        <span class="gap-sub" id="optSub"></span>
+      </div>
+      <div class="card-body" id="optBody">
+        <div class="empty-hint">分析后自动加载：IV 期限结构 / IV 与实波溢价 / 持仓墙 / 到期天数</div>
+      </div>
+    </div>
+
+    <div class="macro-card entry-card" id="entryCard">
+      <div class="card-head"><span class="card-icon">🔍</span> 入场体检
+        <span class="hd-chip" id="entryChip"></span>
+        <span class="gap-sub" id="entrySub"></span>
+      </div>
+      <div class="card-body" id="entryBody">
+        <div class="empty-hint">选好品种并分析后，点击左侧「做多 / 做空」按钮，综合判断是否适合入场</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ==================== 市场扫描页 ==================== -->
+<main id="page-scan" class="page">
+  <div class="scan-header">
+    <div class="scan-controls">
+      <label>最低趋势强度
+        <select id="scanMinAdx">
+          <option value="0">全部</option>
+          <option value="20" selected>ADX ≥ 20（趋势初现）</option>
+          <option value="25">ADX ≥ 25（趋势明确）</option>
+          <option value="35">ADX ≥ 35（强趋势）</option>
+        </select>
+      </label>
+      <button id="scanBtn" class="btn-primary">开始扫描</button>
+    </div>
+  </div>
+
+  <!-- 大盘概览 -->
+  <div class="market-overview" id="marketOverview">
+    <div class="mo-head">
+      <div class="mo-title">🌐 大盘概览 <span class="mo-badge" id="moOverall">加载中…</span></div>
+      <div class="mo-time" id="moTime"></div>
+    </div>
+    <div class="mo-grid" id="moGrid">
+      <div class="mo-loading">正在加载大盘数据…</div>
+    </div>
+    <!-- 全球宏观变量: 位置条 + 情景推演 -->
+    <div class="macro-sim" id="macroSim">
+      <div class="msim-head">
+        <div class="msim-head-row">
+          <div class="msim-title">🌍 全球宏观变量 · 情景推演</div>
+          <button id="resetSimBtn" class="msim-reset" title="恢复为加载时的真实宏观数据">重置</button>
+        </div>
+        <div class="msim-hint">位置条以近10年历史最高/最低为基准；拖动任一变量滑块观察联动变化（基于宏观传导关系估算）；点击「重置」恢复真实数据</div>
+      </div>
+      <div class="msim-body" id="msimBody"><div class="mo-loading">正在加载宏观变量…</div></div>
+      <div class="msim-result" id="msimResult" hidden></div>
+    </div>
+  </div>
+
+  <div class="scan-stats" id="scanStats">
+    <div class="stat-card"><div class="stat-label">扫描品种</div><div class="stat-value" id="scTotal">—</div></div>
+    <div class="stat-card"><div class="stat-label">趋势明确</div><div class="stat-value" id="scTrending">—</div></div>
+    <div class="stat-card"><div class="stat-label">做多机会</div><div class="stat-value pos" id="scBull">—</div></div>
+    <div class="stat-card"><div class="stat-label">做空机会</div><div class="stat-value neg" id="scBear">—</div></div>
+  </div>
+
+  <div class="scan-filter" id="scanFilter">
+    <button data-filter="all" class="active">全部</button>
+    <button data-filter="up">📈 上涨趋势</button>
+    <button data-filter="down">📉 下跌趋势</button>
+    <button data-filter="signal">⭐ 明确信号</button>
+  </div>
+
+  <div class="scan-sortbar" id="scanSort">
+    <span class="sort-label">排序（从高到低，再点切换升降）：</span>
+    <button data-sort="best" class="active" title="默认排序。六维加权：交易分32% + 趋势确定性28%（两者为主，合计60%）+ 活跃度13% + 惯性幅度10% + 历史空间10% + 蓄势度7%；缺失项自动让权。剩余空间<2%综合分×0.62、<5%×0.72、<10%×0.88（空间快耗尽=收益天花板，信号再强也可走空间有限）">⭐ 最优综合<span class="th-arrow">↓</span></button>
+    <button data-sort="clarity">趋势确定性<span class="th-arrow"></span></button>
+    <button data-sort="activity">活跃度<span class="th-arrow"></span></button>
+    <button data-sort="continuity">延续性<span class="th-arrow"></span></button>
+    <button data-sort="forecast">惯性幅度<span class="th-arrow"></span></button>
+    <button data-sort="history">历史空间<span class="th-arrow"></span></button>
+    <button data-sort="readiness" title="波动压缩30% + 筹码集中25% + 边界试探25% + 能量边际20%; 不预判方向, 只标临界状态">🎯 蓄势度<span class="th-arrow"></span></button>
+    <button data-sort="trade" title="按品种方向做日线入场评估的六维质量分; 与趋势分析做多/做空按钮同源">💰 交易分<span class="th-arrow"></span></button>
+    <button data-sort="strength" title="趋势强度(ADX数值, 越高趋势越强)">趋势强度<span class="th-arrow"></span></button>
+    <button data-sort="ret1w" title="近1周涨跌幅(带方向)">1周涨幅<span class="th-arrow"></span></button>
+    <button data-sort="ret1m" title="近1月涨跌幅(带方向)">1月涨幅<span class="th-arrow"></span></button>
+    <button data-sort="fundflow" title="资金流向: 持仓量变化×价格估算的资金净额; 跟随上方资金流向下拉的 1/3/7 日周期">资金流向<span class="th-arrow"></span></button>
+    <label class="scan-lowact-toggle" title="活跃度低于推荐榜门槛(30)的冷门合约, 默认不进入排行榜"><input type="checkbox" id="hideLowAct" checked> 隐藏低活跃</label>
+    <label class="scan-align-toggle" title="只保留三方方向共振的品种：趋势方向(涨/跌) + 交易分方向(做多/做空) + 7日资金流向(多头/空头资金流入) 全部一致。剔除方向分歧品种，聚焦高确定性机会"><input type="checkbox" id="alignOnly"> 🎯 三者共振</label>
+  </div>
+
+  <div class="review-card scan-table-card">
+    <div class="card-head"><span class="card-icon">📊</span><span class="card-title">品种趋势排行</span>
+      <span class="scan-view-toggle" id="scanViewToggle">
+        <button data-view="table" class="active">▤ 排行表格</button>
+        <button data-view="bubble" title="气泡全景：面积/颜色/标签可映射不同指标，一眼看全市场强弱">🫧 气泡全景</button>
+      </span>
+      <span class="scan-time" id="scanTime"></span>
+    </div>
+    <div class="card-body">
+      <div class="bubble-panel" id="bubblePanel" hidden>
+        <div class="bubble-controls">
+          <label>指标 <select id="bubbleSize" title="气泡面积=该指标值占全部品种总和的比例；颜色深浅与下方数值均按此指标">
+            <option value="activity">活跃度（成交额折扣后）</option>
+            <option value="best" selected>最优综合分</option>
+            <option value="trade">交易分</option>
+            <option value="clarity">趋势确定性</option>
+            <option value="momentum">惯性幅度</option>
+            <option value="week">上周幅度（涨跌幅）</option>
+          </select></label>
+          <label>数量 <select id="bubbleLimit" title="显示的品种数量">
+            <option value="5">5 个</option>
+            <option value="10">10 个</option>
+            <option value="20">20 个</option>
+            <option value="30" selected>30 个</option>
+            <option value="40">40 个</option>
+            <option value="50">50 个</option>
+          </select></label>
+          <button class="bubble-reset" id="bubbleReset" title="复位缩放与平移">⟲ 复位</button>
+          <span class="bubble-count" id="bubbleCount"></span>
+        </div>
+        <div class="bubble-stage" id="bubbleStage">
+          <canvas id="bubbleCanvas"></canvas>
+          <div class="bubble-tip" id="bubbleTip" hidden></div>
+          <div class="bubble-hint">拖动平移 · 滚轮/双指缩放 · 双击气泡看K线详情</div>
+        </div>
+        <div class="bubble-legend" id="bubbleLegend"></div>
+      </div>
+      <div class="scan-table-wrap" id="scanTableWrap">
+        <table class="scan-table" id="scanTable">
+          <thead><tr>
+            <th>排名</th><th>品种</th><th>最新价</th>
+            <th class="sortable" data-sort="trade" title="日线入场评估六维质量分(与趋势分析做多/做空按钮同源); 方向按扫描结果取顺势侧">交易分<span class="th-arrow"></span></th>
+            <th class="sortable" data-sort="clarity" title="趋势确定性(ADX+均线+方向共振)">明确度<span class="th-arrow"></span></th>
+            <th class="sortable" data-sort="activity" title="主力合约活跃度(全市场相对分位)">活跃度<span class="th-arrow"></span></th>
+            <th class="sortable" data-sort="history" title="上涨趋势=距近3年历史最高价的剩余上行空间; 下跌趋势=距近3年历史最低价的剩余下行空间">历史空间<span class="th-arrow"></span></th>
+            <th class="sortable" data-sort="readiness" title="波动压缩/筹码集中/边界试探/能量边际加权; 不预判方向, 只标临界状态">蓄势度<span class="th-arrow"></span></th>
+            <th>方向</th>
+            <th class="sortable" data-sort="strength" title="趋势强度(ADX)">趋势强度<span class="th-arrow"></span></th>
+            <th class="sortable" data-sort="continuity" title="趋势延续性(ADX+均线+量能配合)">延续性<span class="th-arrow"></span></th>
+            <th>均线形态</th><th class="sortable" data-sort="ret1w" title="近1周涨跌幅(带方向, 降序=涨得最多/跌得最少)">1周<span class="th-arrow"></span></th><th class="sortable" data-sort="ret1m" title="近1月涨跌幅(带方向, 降序=涨得最多/跌得最少)">1月<span class="th-arrow"></span></th>
+            <th class="sortable fund-th" data-sort="fundflow" title="资金流向: 持仓量变化×价格估算的资金净额; 点列头排序, 用下拉切换1/3/7日"><span class="fund-th-label">资金流向</span><select id="fundPeriod" class="fund-period" title="切换资金流向周期"><option value="1">1日</option><option value="3">3日</option><option value="7" selected>7日</option></select><span class="th-arrow"></span></th>
+            <th class="sortable" data-sort="forecast" title="惯性外推下周涨跌幅的幅度(绝对值); 仅供参考非预测">下周惯性预期<span class="th-arrow"></span></th>
+            <th>信号</th>
+          </tr></thead>
+          <tbody><tr><td colspan="17" class="empty-hint">点击「开始扫描」筛选行情明确的品种</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 临界观察清单: 蓄势度达标的待发品种(与顺势排行正交) -->
+  <div class="review-card watch-card" id="watchCard">
+    <div class="card-head"><span class="card-icon">👀</span> 临界观察清单 · 待发品种
+      <span class="scan-time" id="watchSub"></span>
+    </div>
+    <div class="card-body" id="watchBody">
+      <div class="empty-hint">扫描后自动列出波动压缩、筹码集中、出现试探的品种，附双向触发价与失效价</div>
+    </div>
+  </div>
+
+  <!-- 品种洞察: 历史极值附近 / 已突破极值 -->
+  <div class="review-card insight-card" id="insightCard">
+    <div class="card-head"><span class="card-icon">🎯</span> 品种洞察 · 历史极值
+      <span class="scan-time" id="insightTime"></span>
+    </div>
+    <div class="card-body" id="insightBody">
+      <div class="empty-hint">扫描后自动列出距近3年历史极值 ≤5% 或已突破极值的品种</div>
+    </div>
+  </div>
+</main>
+
+<!-- ==================== 交易复盘页 ==================== -->
+<main id="page-review" class="page">
+  <!-- 明日规划(独立卡片) -->
+  <div class="review-card plan-card" id="planCard">
+    <div class="card-head"><span class="card-icon">⏰</span> 闹钟提醒
+      <span class="rec-head-note">日期 · 挂单 · 时段 · App 提醒</span>
+    </div>
+    <div class="card-body">
+      <div id="planBox" class="plan-box"></div>
+    </div>
+  </div>
+
+  <div class="review-card recommend-card" id="recommendCard">
+    <div class="card-head"><span class="card-icon">🎯</span> 明日观察推荐
+      <span class="rec-head-note">蓄势 · 趋势 · 极值 · 你的复盘</span>
+      <button id="recRefreshBtn" class="btn-icon" title="重新扫描推荐（约20秒）"><span>↻</span></button>
+    </div>
+    <div class="card-body">
+      <div id="recommendBody" class="rec-body">
+        <div class="rec-loading"><span class="rec-spin"></span>正在扫描全市场并对照你的交易记录，约需 20 秒...</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="review-card signal-card" id="signalCard">
+    <div class="card-head"><span class="card-icon">📈</span> 策略体检 · 前向验证
+      <span class="rec-head-note">推荐后按真实日线回填，不做事后解释</span>
+      <button id="signalRefreshBtn" class="btn-icon" title="更新前向验证结果"><span>↻</span></button>
+    </div>
+    <div class="card-body" id="signalBody">
+      <div class="empty-hint">打开复盘页后自动统计</div>
+    </div>
+  </div>
+
+  <div class="review-card market-temp-card" id="marketTempCard">
+    <div class="card-head"><span class="card-icon">🌡️</span> 市场温度
+      <span class="rec-head-note" id="tempTime">全市场情绪 · 收盘后更新</span>
+    </div>
+    <div class="card-body" id="marketTempBody">
+      <div class="rec-loading"><span class="rec-spin"></span>加载市场温度...</div>
+    </div>
+  </div>
+
+  <div class="stats-grid" id="statsGrid">
+    <div class="stat-card"><div class="stat-label">总交易</div><div class="stat-value" id="stTotal">0</div></div>
+    <div class="stat-card"><div class="stat-label">胜率</div><div class="stat-value" id="stWinRate">0%</div></div>
+    <div class="stat-card"><div class="stat-label">累计盈亏</div><div class="stat-value" id="stPnl">0</div></div>
+    <div class="stat-card"><div class="stat-label">盈亏比</div><div class="stat-value" id="stPayoff">0</div></div>
+    <div class="stat-card"><div class="stat-label">盈利因子</div><div class="stat-value" id="stPF">0</div></div>
+    <div class="stat-card"><div class="stat-label">最大回撤</div><div class="stat-value" id="stDD">0</div></div>
+  </div>
+
+  <div class="review-bottom">
+    <div class="review-card trades-card collapsed" id="tradesCard">
+      <div class="card-head collapsible" data-toggle="tradesBody">
+        <span class="card-icon">📑</span> 交易记录 <span id="tradeCount" class="count-badge">0</span>
+        <span class="collapse-arrow">▾</span>
+      </div>
+      <div class="card-body" id="tradesBody">
+        <div class="trades-table-wrap">
+          <table class="trades-table" id="tradesTable">
+            <thead><tr><th>品种</th><th>方向</th><th>开仓价</th><th>平仓价</th><th>手数</th><th>盈亏</th><th>操作</th></tr></thead>
+            <tbody><tr><td colspan="7" class="empty-hint">暂无交易记录</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="review-card report-card collapsed" id="reportCard">
+      <div class="card-head collapsible" data-toggle="reportBody">
+        <span class="card-icon">📊</span> 复盘报告
+        <button id="genReportBtn" class="btn-icon" title="生成复盘报告"><span>↻</span></button>
+        <span class="collapse-arrow">▾</span>
+      </div>
+      <div class="card-body" id="reportBody">
+        <div id="equityChart" class="equity-chart"></div>
+        <div id="reportContent" class="report-content">点击「生成报告」查看文字复盘建议。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="review-top">
+    <div class="review-card upload-card collapsed" id="uploadCard">
+      <div class="card-head collapsible" data-toggle="uploadBody">
+        <span class="card-icon">📷</span> 上传成交记录
+        <span class="collapse-arrow">▾</span>
+      </div>
+      <div class="card-body" id="uploadBody">
+        <div class="upload-zone" id="uploadZone">
+          <div class="upload-icon">📤</div>
+          <div>点击或拖拽图片到此处上传</div>
+          <div class="upload-sub">支持 PNG / JPG / WEBP，可上传交割单、持仓截图</div>
+        </div>
+        <input type="file" id="fileInput" accept="image/*" hidden>
+        <div id="imagePreview" class="image-preview" hidden>
+          <img id="previewImg" src="" alt="成交记录预览">
+        </div>
+        <button id="ocrBtn" class="btn-secondary" hidden>🔍 OCR 识别成交记录</button>
+        <div id="ocrResult" class="ocr-result" hidden></div>
+        <div id="pnlImport" class="pnl-import" hidden>
+          <div class="pnl-import-head">
+            <b id="pnlImportTitle">识别到平仓流水</b>
+            <span id="pnlCheck" class="pnl-check"></span>
+          </div>
+          <div class="pnl-date-row">
+            <label>交易日期</label>
+            <input type="date" id="pnlDate">
+            <span class="pnl-date-hint">截图仅含时间/时长, 日期按此填入</span>
+          </div>
+          <div class="pnl-table-wrap">
+            <table class="pnl-table">
+              <thead><tr><th></th><th>合约</th><th>时长</th><th>逐笔盈亏</th><th>盯市盈亏</th><th></th></tr></thead>
+              <tbody id="pnlTableBody"></tbody>
+            </table>
+          </div>
+          <div class="pnl-actions">
+            <button id="pnlImportBtn" class="btn-primary">✅ 确认导入全部</button>
+            <button id="pnlCancelBtn" class="btn-secondary">放弃</button>
+          </div>
+        </div>
+        <div id="pnlPasteBox" class="pnl-paste-box" hidden>
+          <div class="pnl-import-head"><b>📝 粘贴流水文本解析</b><span class="pnl-date-hint">OCR 识别不准时, 把APP里能复制的流水文字粘到这里, 每行一笔</span></div>
+          <textarea id="pnlPasteText" class="pnl-paste-text" rows="5" placeholder="燃油2703 0:36 -580 -860&#10;lu2703 6:47 -160 -190&#10;合计(2) -740 -1050"></textarea>
+          <div class="pnl-actions">
+            <button id="pnlPasteBtn" class="btn-primary" type="button">解析文本</button>
+          </div>
+        </div>
+        <div class="upload-note">
+          <b>说明：</b>OCR 可辅助提取图片中的数字与文字，识别结果会填入下方表单供你校对。
+          由于截图版式各异，识别后请务必人工核对再保存。
+        </div>
+      </div>
+    </div>
+
+    <div class="review-card trade-form-card collapsed" id="tradeFormCard">
+      <div class="card-head collapsible" data-toggle="tradeFormBody">
+        <span class="card-icon">✏️</span> <span id="formTitle">录入交易</span>
+        <span class="collapse-arrow">▾</span>
+      </div>
+      <div class="card-body" id="tradeFormBody">
+        <form id="tradeForm">
+          <input type="hidden" id="tradeId">
+          <div class="form-grid">
+            <div class="form-item"><label>品种合约</label><input type="text" id="fSymbol" placeholder="如 RB2610" required></div>
+            <div class="form-item"><label>方向</label>
+              <select id="fDirection"><option value="long">做多</option><option value="short">做空</option></select>
+            </div>
+            <div class="form-item"><label>开仓时间</label><input type="datetime-local" id="fOpenTime"></div>
+            <div class="form-item"><label>平仓时间</label><input type="datetime-local" id="fCloseTime"></div>
+            <div class="form-item"><label>开仓价</label><input type="number" step="any" id="fOpenPrice" placeholder="0" required></div>
+            <div class="form-item"><label>平仓价</label><input type="number" step="any" id="fClosePrice" placeholder="0" required></div>
+            <div class="form-item"><label>手数</label><input type="number" id="fQty" value="1" min="1"></div>
+            <div class="form-item"><label>合约乘数</label><input type="number" id="fMultiplier" value="10" step="any"></div>
+            <div class="form-item"><label>手续费</label><input type="number" id="fFee" value="0" step="any"></div>
+            <div class="form-item"><label>关联图片</label><input type="text" id="fImage" placeholder="上传后自动填入"></div>
+          </div>
+          <div class="form-item"><label>复盘笔记 / 标签</label><textarea id="fNote" rows="2" placeholder="记录入场理由、信号、心态等..."></textarea></div>
+          <div class="form-actions">
+            <button type="submit" class="btn-primary">保存交易</button>
+            <button type="button" id="resetFormBtn" class="btn-secondary">重置</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<!-- 指数K线详情弹窗 -->
+<div id="idxModal" class="idx-modal" hidden>
+  <div class="idx-modal-mask" data-close="1"></div>
+  <div class="idx-modal-box">
+    <div class="idx-modal-head">
+      <div class="idx-modal-title"><span id="idxModalIcon">📈</span> <span id="idxModalName">指数详情</span></div>
+      <div class="idx-modal-head-actions">
+        <button id="idxHyBtn" class="idx-modal-hybtn" title="查看该指数历史上的相似走势与后续表现" hidden>📚 历史相似走势</button>
+        <button class="idx-modal-close" data-close="1" title="关闭">×</button>
+      </div>
+    </div>
+    <div class="idx-modal-meta" id="idxModalMeta"></div>
+    <div class="idx-modal-chart" id="idxModalChart"></div>
+    <div class="idx-modal-hy" id="idxHyBody" hidden></div>
+    <div class="idx-modal-foot" id="idxModalFoot"></div>
+  </div>
+</div>
+
+<script src="/static/js/lightweight-charts.min.js"></script>
+<script src="/static/js/app.js?v=20261222f"></script>
+<script>
+// App 环境标记: 启用底部导航 + 精简顶栏
+(function () {
+  try {
+    if (/FuturesPlannerAndroid/i.test(navigator.userAgent)) document.body.classList.add('in-app');
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
