@@ -6,3 +6,4 @@ data/signals*.json
 data/trades.json
 *.log
 .env
+static/*.zip

@@ -233,3 +233,5 @@ futures-analyzer/
 - **其它适配**：返回键优先网页后退；支持网页里的文件选择（上传成交记录/图片）。
 - **权限**：INTERNET / ACCESS_NETWORK_STATE；POST_NOTIFICATIONS（Android 13+ 运行时申请，用于到点提醒）；RECEIVE_BOOT_COMPLETED（重启后恢复提醒）；SCHEDULE_EXACT_ALARM / USE_EXACT_ALARM（准点提醒）。无推送、无后台常驻。
 - 修改网页端后重新构建：`bash android/build_apk.sh`（需要 JDK 与 Android SDK build-tools 34 / platform 34）。
+- **网页更新（2026-12-22，v=20261222f，多周期共振改版）**：① **多周期共振先看当前形态**——`/api/burst-multi` 新增 `state.forms`：对 5/15/30/60 分钟与日线分别用最新 K 线算均线排列（多头/空头排列、偏强/偏弱震荡、震荡整理）+ ADX 趋势强度 + 近 20 根区间位置，并合成一句当前结论（如 `5个周期同向偏多（当前形态共振）`、`日线偏多、小周期偏空：顺大势回调`、`周期分歧`）；卡片头与徽章同步显示，悬停看 ADX/20 根涨跌/区间位置/近 3 日突变；② **历史共振只留 ≥2 周期**——过滤掉单周期簇，按共振周期数降序、同数按最近时间排；簇内各周期涨跌不一致时标「分歧」，徽标按涨红跌绿着色；③ 说明文案写明突变入选=量能 45% + 振幅 35% + 持仓 20%（相对前 20 根基准，综合 ≥58），不是单看量能大。
+- **源码获取与协作**：完整源码打包（140 个文件，已排除个人数据 `uploads/`、`data/signals*.json`、`data/trades.json`）可在 `https://ab61eefeef900ebc6.app.workbuddy.host/static/futures-analyzer-source-20261222.zip?sharecode=O252TOSNZD` 下载；仓库内已初始化本地 git（`.gitignore` 排除缓存与个人数据），解压后 `python3 app.py` 即可启动（依赖 `akshare`、`pandas`、`numpy`、`fastapi`、`uvicorn` 等）。要上 GitHub/工蜂协作，把仓库地址与令牌给我即可推送。
