@@ -1055,8 +1055,8 @@ def analyze_burst_multi(symbol: str, name: str = "", limit: int = 240,
         })
     # 只保留真正跨周期(≥2个周期)的共振簇; 同共振数时最近的排前面
     multi = [c for c in out_clusters if c["resonance"] >= 2]
+    # 按日期倒序（最近发生的在最前）
     multi.sort(key=lambda x: x["start_time"], reverse=True)
-    multi.sort(key=lambda x: -x["resonance"])
     # ---- 当前形态: 每个周期此刻的均线排列 + ADX + 区间位置, 不看历史哪根放量 ----
     order = {"daily": 0, "60": 1, "30": 2, "15": 3, "5": 4}
     forms = [info["form"] for info in out_periods if info.get("form")]

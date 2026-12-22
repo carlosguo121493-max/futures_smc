@@ -6397,8 +6397,9 @@ function renderBurstMulti(d) {
   const cov = (d.periods || []).map(p => {
     if (!p.available) return `<span class="bm-cov off"><b>${p.label}</b> 数据不足</span>`;
     const r0 = String(p.range[0] || ''), r1 = String(p.range[1] || '');
-    const rt = r0.slice(0, 4) === r1.slice(0, 4) ? `${r0.slice(5)}~${r1.slice(5)}` : `${r0.slice(2, 10)}~${r1.slice(5)}`;
-    return `<span class="bm-cov"><b>${p.label}</b> ${rt} · ${p.count}处</span>`;
+    const t0 = r0.slice(0, 4) === r1.slice(0, 4) ? r0.slice(5) : r0.slice(2, 10);
+    const rt = `起始 ${t0} · 结束 ${r1.slice(5)}`;
+    return `<span class="bm-cov" title="${p.label}K线覆盖区间：起始 ${r0} → 结束 ${r1}，共 ${p.count} 处突变"><b>${p.label}</b> ${rt} · ${p.count}处</span>`;
   }).join('');
   const cls = { '5': 'p5', '15': 'p15', '30': 'p30', '60': 'p60', 'daily': 'pdaily' };
   const st = d.state || null;
@@ -6439,7 +6440,7 @@ function renderBurstMulti(d) {
   box.innerHTML = `
     ${stateHtml}
     <div class="bm-covs">${cov}</div>
-    ${rows ? `<div class="bm-hist-title">历史跨周期共振<span>共 ${d.total_clusters} 处 · 按共振周期数/时间</span></div><div class="bm-list">${rows}</div>`
+    ${rows ? `<div class="bm-hist-title">历史跨周期共振<span>共 ${d.total_clusters} 处 · 按日期倒序 · 徽标=周期+峰值强度(0~100)</span></div><div class="bm-list">${rows}</div>`
       : '<div class="burst-sub-loading">当前窗口未发现≥2个周期的跨周期共振</div>'}
     <div class="burst-sec-note">${d.note || ''}</div>`;
 }
