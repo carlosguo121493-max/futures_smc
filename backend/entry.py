@@ -249,21 +249,25 @@ def evaluate_entry(req: Dict[str, Any]) -> Dict:
         stop = (float(sup) - 0.3 * atr) if sign == 1 and sup is not None else (
             float(res) + 0.3 * atr) if res is not None else price - sign * atr
     stop = float(stop)
-    # 止损必须在入场价反向一侧, 且至少留 1.1ATR(原 0.8ATR 实测止损常落在 0.8% 附近,
-    # 被日内正常波动扫掉后行情又按原方向走; 放宽给结构一点呼吸空间), 最大不超过 3.5%
+    # 止损必须在入场价反向一侧, 且至少留 max(1.2ATR, 1.2%) 呼吸空间
+    # (旧版 1.1ATR 在低波动品种上常落在 0.8% 附近, 被日内噪声扫损后行情又按原方向走;
+    #  配合台账的「1R 保本 + 1.2ATR 追踪」出场, 用更宽止损换更高胜率与幅度), 最大不超过 4.5%
+    stop_floor = max(1.2 * atr, entry * 0.012)
     if sign == 1:
-        stop = min(stop, entry - 1.1 * atr)
-        if (entry - stop) / entry > 0.035:
-            stop = entry * 0.965
+        stop = min(stop, entry - stop_floor)
+        if (entry - stop) / entry > 0.045:
+            stop = entry * 0.955
     else:
-        stop = max(stop, entry + 1.1 * atr)
-        if (stop - entry) / entry > 0.035:
-            stop = entry * 1.035
-    # 第一目标取关键位与 1.5ATR 的较近者, 避免把遥远前高当触手可及的目标
+        stop = max(stop, entry + stop_floor)
+        if (stop - entry) / entry > 0.045:
+            stop = entry * 1.045
+    # 第一目标给足 2.5ATR 空间(配合追踪止盈让利润奔跑), 但不被遥远前高/前低绑架
     if sign == 1:
-        t1 = min(float(res), entry + 1.5 * atr) if res is not None else entry + 1.5 * atr
+        t1 = min(float(res), entry + 2.5 * atr) if res is not None else entry + 2.5 * atr
+        t1 = max(t1, entry + 2.0 * atr)  # 目标不低于 2ATR, 避免空间被近阻力压缩
     else:
-        t1 = max(float(sup), entry - 1.5 * atr) if sup is not None else entry - 1.5 * atr
+        t1 = max(float(sup), entry - 2.5 * atr) if sup is not None else entry - 2.5 * atr
+        t1 = min(t1, entry - 2.0 * atr)
 
     # ---- 期权持仓墙: 目标方向上的行权价密集区是最可能被「钉住」的磁吸位 ----
     opt = req.get("options") or req.get("opt") or {}
@@ -292,6 +296,11 @@ def evaluate_entry(req: Dict[str, Any]) -> Dict:
             waits.append(f"注意 {dte} 天后期权到期，到期前后标的可能被钉住或突然释放")
 
     t2 = _num(rd.get("target_up") if sign == 1 else rd.get("target_down"), t1)
+    # 目标2 必须比目标1 更远(放大 t1 后防止倒挂)
+    if sign == 1:
+        t2 = max(t2, entry + 3.5 * atr)
+    else:
+        t2 = min(t2, entry - 3.5 * atr)
     rr_plan = round((t1 - entry) / (entry - stop), 2) if sign == 1 and entry > stop else (
         round((entry - t1) / (stop - entry), 2) if stop > entry else None)
 

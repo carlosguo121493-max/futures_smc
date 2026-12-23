@@ -191,8 +191,10 @@ def _trend_item(r: Dict) -> Dict:
         f"周惯性预期 {forecast:+.2f}%，延续性 {r.get('continuity')}/100（{r.get('continuity_label')}）",
         f"近1月 {float(r.get('ret_1m', 0) or 0):+.2f}%，活跃度 {r.get('activity')}（{r.get('activity_label')}）",
     ]
-    risk_pct = max(1.2, min(4.0, atr * 1.2))
-    reward_pct = max(2.0, min(8.0, atr * 2.0))
+    # 改良风控: 止损至少 1.2%(不被低波动品种的窄 ATR 扫损), 目标放大到 2~10%
+    # 与台账「1R 保本 + 1.2ATR 追踪」出场配套, 提高胜率与盈利幅度
+    risk_pct = max(1.2, min(4.5, atr * 1.2))
+    reward_pct = max(2.5, min(10.0, atr * 2.5))
     return {
         "symbol": r["symbol"], "name": r["name"], "exchange": r.get("exchange", ""),
         "sector": _sector(r["symbol"]),
@@ -237,8 +239,9 @@ def _extreme_item(e: Dict) -> Dict:
     extreme = float(e.get("extreme") or price)
     entry = price if beyond else extreme
     atr = 2.0
-    stop = entry * (1 - sign * 0.9 * atr / 100)
-    target = entry * (1 + sign * 2.0 * atr / 100)
+    # 放宽止损至 1.2ATR、目标至 2.8ATR, 避免极值假突破被窄止损扫掉
+    stop = entry * (1 - sign * 1.2 * atr / 100)
+    target = entry * (1 + sign * 2.8 * atr / 100)
     return {
         "symbol": e["symbol"], "name": e["name"], "exchange": e.get("exchange", ""),
         "sector": _sector(e["symbol"]),

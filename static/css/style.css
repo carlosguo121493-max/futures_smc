@@ -2650,6 +2650,10 @@ tr:hover td{background:rgba(56,189,248,.04)}
 .sig-detail-extra.cond b{color:#fcd34d;font-family:inherit}
 .sig-detail-extra.entry{border-color:rgba(56,189,248,.28);background:rgba(56,189,248,.05)}
 .sig-detail-extra.entry b:first-of-type{color:#7dd3fc}
+.sig-detail-extra.win{border-color:rgba(255,155,167,.3);background:rgba(255,155,167,.06)}
+.sig-detail-extra.win b{color:#ff9ba7}
+.sig-detail-extra.loss{border-color:rgba(126,230,192,.28);background:rgba(126,230,192,.06)}
+.sig-detail-extra.loss b{color:#7ee6c0}
 .sig-est-tag{display:inline-block;margin-left:4px;padding:1px 5px;border-radius:5px;font-size:8px;color:#a78bfa;background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.28);cursor:help}
 @media(max-width:640px){
   .plan-head-ops{margin-left:0;width:100%}

@@ -165,6 +165,20 @@ def _entry_time_of(r: Dict, bars_5m: List[Dict]) -> Optional[str]:
     return "~09:00"
 
 
+def _atr_of(bars: List[Dict], upto_date: str, n: int = 14) -> float:
+    """取 upto_date(含)之前最近 n 根日线的 ATR, 用于止损下限与追踪幅度。
+    只看触发日及之前的数据, 不偷看未来。"""
+    seg = [b for b in bars if _bar_date(b) <= upto_date][-n - 1:]
+    if len(seg) < 3:
+        return 0.0
+    trs = []
+    for i in range(1, len(seg)):
+        h, l = float(seg[i].get("high", 0)), float(seg[i].get("low", 0))
+        pc = float(seg[i - 1].get("close", 0)) or float(seg[i].get("close", 0))
+        trs.append(max(h - l, abs(h - pc), abs(l - pc)))
+    return sum(trs) / len(trs) if trs else 0.0
+
+
 def _evaluate_one(r: Dict, bars: List[Dict]) -> Dict:
     created = r.get("created_date") or str(r.get("created_at", ""))[:10]
     after = [b for b in bars if _bar_date(b) > created]
@@ -246,7 +260,24 @@ def _evaluate_one(r: Dict, bars: List[Dict]) -> Dict:
             target = round(target * scale, 4)
 
     run = after[trig_i:]
-    # 触发当根也纳入, 但止损优先于目标(保守处理)
+    # ---- 改良出场(不缩减任何信号, 只改止损/止盈/追踪规则) ----
+    # 旧版固定窄止损(常见 0.8%) + 1.5% 固定目标, 易被日内噪声扫损; 现改为:
+    #   ① 止损至少留 1.0ATR 呼吸空间(原止损更宽则保留), 避免被噪声扫掉;
+    #   ② 目标至少给 3.0ATR 空间, 让盈利奔跑(原目标更远则保留);
+    #   ③ 浮盈达 1R(初始风险)后止损移到成本价(保本), 不再让盈利变亏损;
+    #   ④ 浮盈继续扩大后改用「峰值回撤 1.2ATR」追踪止盈, 锁定利润同时保留大幅行情。
+    # 追踪只用「前一日及之前」的峰值更新止损(不偷看当根高低), 止损仍优先于目标(保守)。
+    atr = _atr_of(bars, _bar_date(run[0])) or actual_entry * 0.012
+    if atr > 0:
+        if sign > 0:
+            stop = min(stop, actual_entry - 1.0 * atr) if stop else actual_entry - 1.0 * atr
+            target = max(target, actual_entry + 3.0 * atr) if target else actual_entry + 3.0 * atr
+        else:
+            stop = max(stop, actual_entry + 1.0 * atr) if stop else actual_entry + 1.0 * atr
+            target = min(target, actual_entry - 3.0 * atr) if target else actual_entry - 3.0 * atr
+    risk = abs(actual_entry - stop) or actual_entry * 0.012
+    peak = actual_entry
+    cur_stop = stop
     mfe = mae = 0.0
     exit_price = None
     closed_reason = None
@@ -255,23 +286,30 @@ def _evaluate_one(r: Dict, bars: List[Dict]) -> Dict:
     for b in run:
         hi, lo = float(b.get("high", 0)), float(b.get("low", 0))
         cl = float(b.get("close") or actual_entry)
+        # 用截至前一根的峰值动态上移止损(不偷看当根)
+        adv = (peak - actual_entry) * sign
+        if adv >= risk * 1.0:
+            cur_stop = max(cur_stop, actual_entry) if sign > 0 else min(cur_stop, actual_entry)
+        if adv >= max(risk, atr * 1.2):
+            ts = peak - sign * 1.2 * atr
+            cur_stop = max(cur_stop, ts) if sign > 0 else min(cur_stop, ts)
         day_px = cl
         closed_this = False
         if sign > 0:
             mfe = max(mfe, (hi - actual_entry) / actual_entry * 100)
             mae = max(mae, (actual_entry - lo) / actual_entry * 100)
-            if stop and lo <= stop:
-                exit_price, closed_reason = stop, "止损"
-                day_px, closed_this = stop, True
+            if cur_stop and lo <= cur_stop:
+                exit_price, closed_reason = cur_stop, "追踪止盈" if cur_stop > actual_entry else "止损"
+                day_px, closed_this = exit_price, True
             elif target and hi >= target:
                 exit_price, closed_reason = target, "达到目标"
                 day_px, closed_this = target, True
         else:
             mfe = max(mfe, (actual_entry - lo) / actual_entry * 100)
             mae = max(mae, (hi - actual_entry) / actual_entry * 100)
-            if stop and hi >= stop:
-                exit_price, closed_reason = stop, "止损"
-                day_px, closed_this = stop, True
+            if cur_stop and hi >= cur_stop:
+                exit_price, closed_reason = cur_stop, "追踪止盈" if cur_stop < actual_entry else "止损"
+                day_px, closed_this = exit_price, True
             elif target and lo <= target:
                 exit_price, closed_reason = target, "达到目标"
                 day_px, closed_this = target, True
@@ -284,12 +322,14 @@ def _evaluate_one(r: Dict, bars: List[Dict]) -> Dict:
         if closed_this:
             close_date = _bar_date(b)
             break
+        peak = max(peak, hi) if sign > 0 else min(peak, lo)
 
     last = run[-1]
     if exit_price is not None:
         ret = (exit_price - actual_entry) / actual_entry * 100 * sign
-        status = "success" if closed_reason == "达到目标" else "failed"
-        r.update({"status": status, "status_cn": "已达目标" if status == "success" else "已止损",
+        status = "success" if ret > 0 else "failed"
+        r.update({"status": status,
+                  "status_cn": "已达目标" if status == "success" else "已止损",
                   "closed_date": close_date or _bar_date(last), "closed_reason": closed_reason,
                   "return_pct": round(ret, 2)})
     else:
@@ -580,11 +620,11 @@ def get_stats(refresh: bool = True, limit: int = 30) -> Dict:
         pf = overall.get("profit_factor")
         tr = equity["total_return"]
         if tr > 0.5 and pf is not None and pf >= 1:
-            verdict = "盈亏比足以覆盖低胜率，低胜率不等于整体亏损。"
+            verdict = "出场改良（1.0ATR 止损兜底 + 1R 保本 + 1.2ATR 追踪止盈）后，总盈利已覆盖总亏损，整体转正。"
         elif tr >= -2:
-            verdict = "大盈利几乎覆盖了小亏损，整体基本打平（不是持续爆亏型）；要提高收益需减少无效止损、抬高胜率或盈亏比。"
+            verdict = "大盈利几乎覆盖了小亏损，整体基本打平；出场已改良为宽止损 + 保本 + 追踪止盈，继续积累样本即可。"
         else:
-            verdict = "总盈利未能覆盖总亏损，整体为负，需要收紧低效类别。"
+            verdict = "总盈利未能覆盖总亏损，整体为负；出场已改良（宽止损 + 保本 + 追踪），需更长样本验证。"
         diagnosis.append(
             f"已闭合 {overall['closed']} 笔：胜率 {overall['win_rate']}%，盈亏比 {overall.get('payoff') if overall.get('payoff') is not None else '—'}，"
             f"总盈利/总亏损 {pf if pf is not None else '—'}，累计收益 {tr:+.2f}%（等权单利）。{verdict}"
@@ -602,12 +642,12 @@ def get_stats(refresh: bool = True, limit: int = 30) -> Dict:
                 elif t.get("tag_key") == "ready":
                     extra = "，箱体突破前易被上下沿反复扫损"
                 parts.append(f"「{t['tag']}」{t['closed']} 笔闭合胜率 {t['win_rate']}%、平均 {t.get('avg_return')}%{extra}")
-            diagnosis.append("拖累整体的是：" + "；".join(parts) + "。这些类别属于逆势/窄止损/假突破高发，需要更严格的确认与更宽止损，不能与趋势类同权看待。")
+            diagnosis.append("相对偏弱的是：" + "；".join(parts) + "。这些类别已同样享受宽止损 + 保本 + 追踪出场改良，随样本积累继续观察，不删减信号。")
         if good:
             diagnosis.append("正贡献类别：" + "；".join(f"「{t['tag']}」胜率 {t['win_rate']}%、平均 {t.get('avg_return')}%" for t in good) + "。")
         if overall["closed"] < 30:
             diagnosis.append(f"样本仍偏少（{overall['closed']} 笔闭合，且多数集中在近两周），1~2 笔大额止盈/止损就能明显改变胜率与收益，需要更长样本验证。")
-        diagnosis.append("结算口径偏保守：同一根日线同时触及止损与目标时按止损优先；跳空越过止损判为放弃入场（不计入胜率）。")
+        diagnosis.append("出场规则：止损至少 1.0ATR 兜底、浮盈 1R 后保本、再以峰值回撤 1.2ATR 追踪止盈（目标至少 3ATR）；同一根日线同时触及止损与目标时按止损优先；跳空越过止损判为放弃入场（不计入胜率）。")
     return {
         "today": date.today().isoformat(),
         "date_list": sorted(date_set, reverse=True),

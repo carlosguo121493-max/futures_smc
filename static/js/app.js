@@ -3675,6 +3675,9 @@ function renderSigRecent() {
     const durLine = isWaiting
       ? `已观察 <b>${watch}</b> 个交易日 · 尚余 <b>${remain}</b> 天有效窗口 · 触发价 ${r.trigger_price ?? '—'}`
       : `持有 <b>${held}</b> 个交易日（自推荐起观察 ${watch} 天）· 触发价 ${r.trigger_price ?? '—'} · MFE ${r.mfe_pct == null ? '—' : r.mfe_pct + '%'} / MAE ${r.mae_pct == null ? '—' : r.mae_pct + '%'}`;
+    const closeLine = (!isWaiting && r.closed_reason)
+      ? `<div class="sig-detail-extra ${r.status === 'success' ? 'win' : 'loss'}">离场原因：<b>${_hesc(r.closed_reason)}</b>${r.closed_date ? ` <small>（${_hesc(r.closed_date.slice(5))}）</small>` : ''}</div>`
+      : '';
     return `<div class="sig-rec-wrap">
       <div class="sig-row" data-id="${r.id || ''}" title="点击看K线触发点位">
         <span class="sig-date">${(r.created_date || '').slice(5)}</span>
@@ -3688,6 +3691,7 @@ function renderSigRecent() {
       <div class="sig-rec-detail" hidden>
         <div class="sig-detail-head">${durLine}</div>
         ${entryLine}
+        ${closeLine}
         <div class="sig-daily-list">${dailyHtml}</div>
       </div>
     </div>`;
