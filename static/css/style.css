@@ -2951,3 +2951,15 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
   .sig-eq-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
   .sig-eq-svg{height:120px}
 }
+/* 异变后多久再异变: 数字面板横排(独立类名, 避开全局 .rec-grid 覆盖) */
+.rec-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:7px}
+.rec-kpis .prob-card{padding:7px 6px;min-width:0}
+.rec-kpis .prob-card span{font-size:8.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec-kpis .prob-card b{font-size:14px;line-height:1.25}
+.rec-kpis .prob-card b small{font-size:8px;margin-left:2px}
+@media(max-width:640px){
+  .rec-kpis{gap:5px}
+  .rec-kpis .prob-card{padding:6px 5px}
+  .rec-kpis .prob-card span{font-size:8px}
+  .rec-kpis .prob-card b{font-size:12.5px}
+}

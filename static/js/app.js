@@ -7337,7 +7337,7 @@ function _sessBaseTxt(d) {
 // 按当前多选时段重算下方「趋势趋同」总结(全选时直接用后端原文, 子集时调后端只汇总所选时段)
 async function applySessSummary() {
   const d = state.sessionData;
-  const sumEl = $('syncSummary'), baseEl = $('syncBase'), boxEl = $('syncBox');
+  const sumEl = $('syncSummary'), boxEl = $('syncBox');
   if (!d || !d.available || !sumEl) return;
   const ts = d.trend_sync || {};
   const allKeys = (d.slots || []).map(s => s.key);
@@ -7346,7 +7346,6 @@ async function applySessSummary() {
   const subset = allKeys.length > 0 && sel.size < allKeys.length;
   if (!subset) {
     sumEl.textContent = ts.summary || '';
-    if (baseEl) baseEl.textContent = _sessBaseTxt(d);
     if (boxEl) boxEl.classList.remove('subset');
     return;
   }
@@ -7363,14 +7362,12 @@ async function applySessSummary() {
     if (reqId !== __sessSumReq) return;
     if (j && j.available && j.summary) {
       sumEl.textContent = j.summary;
-      if (baseEl) baseEl.textContent = `已选 ${sel.size}/${allKeys.length} 个时段重算 · ` + _sessBaseTxt(d);
       if (boxEl) boxEl.classList.add('subset');
     }
   } catch (e) {
     // 拉取失败: 退回完整总结, 避免展示旧/空内容
     if (reqId === __sessSumReq) {
       sumEl.textContent = ts.summary || '';
-      if (baseEl) baseEl.textContent = _sessBaseTxt(d);
       if (boxEl) boxEl.classList.remove('subset');
     }
   } finally {
@@ -7898,11 +7895,9 @@ function renderSession(d) {
   // 趋同摘要(不另起表格, 只给当前趋势与结论)
   const cur = ts && ts.current ? ts.current : null;
   const curCls = cur ? (cur.dir === 'up' ? 'up' : (cur.dir === 'down' ? 'down' : 'flat')) : 'flat';
-  const baseTxt = `顺势率分母统一为近${selDays}日中的 ${d.denom != null ? d.denom : (ts && ts.denom) || '—'} 个趋势日（各时段同口径可比）`;
   const syncHtml = (ts && cur) ? `<div class="sync-box" id="syncBox">
       <div class="sync-box-head">趋势趋同 <span>当前日线趋势 <b class="sync-cur ${curCls}">${cur.label}</b>（${cur.basis}）</span></div>
       <div class="sync-summary" id="syncSummary">${ts.summary || ''}</div>
-      <div class="sync-base" id="syncBase">${baseTxt} · 表中「顺势率」列越高越顺着趋势走；悬停行看顺势贡献与涨/跌日拆分</div>
     </div>` : '';
 
   // 异变后再异变间隔 + 7日平均动能
@@ -7925,17 +7920,18 @@ function renderSession(d) {
     const epList = eps.length > 1 ? `<div class="rec-ep-list">近${eps.length}轮异变日期：
       ${eps.map(e => `<span class="rec-ep ${e.dir}">${e.start.slice(5)}${e.end !== e.start ? '~' + e.end.slice(5) : ''}${e.active ? '(进行中)' : ''}</span>`).join('')}
     </div>` : '';
+    const p7 = (rec.probs || {})['7'] || {};
+    const fmt1 = v => (v == null ? '—' : Number(v).toFixed(1));
     extraHtml += `<div class="prob-block">
       <div class="prob-title">异变后多久再异变 <span>日线口径 · 近${rec.lookback_days}个交易日 · ${rec.episodes}轮异变</span></div>
       ${lastHtml}${epList}
-      <div class="rec-grid">
-        <div class="prob-card"><span>中位间隔</span><b>${rec.cool_median ?? '—'}<small>交易日</small></b></div>
-        <div class="prob-card"><span>平均间隔</span><b>${rec.cool_mean ?? '—'}<small>交易日</small></b></div>
+      <div class="rec-kpis">
+        <div class="prob-card"><span>中位间隔</span><b>${fmt1(rec.cool_median)}<small>交易日</small></b></div>
+        <div class="prob-card"><span>平均间隔</span><b>${fmt1(rec.cool_mean)}<small>交易日</small></b></div>
         <div class="prob-card"><span>同向再异变</span><b>${rec.same_dir_rate == null ? '—' : rec.same_dir_rate + '%'}</b></div>
+        <div class="prob-card"><span>7日内再异变</span><b>${p7.rate == null ? '—' : p7.rate + '%'}</b></div>
       </div>
       <div class="rec-chips">${chips}</div>
-      <div class="rec-summary">${rec.summary || ''}</div>
-      <div class="rec-summary" style="margin-top:3px;color:var(--text3)">${rec.note || ''}</div>
     </div>`;
   }
   if (mom && mom.available) {
