@@ -49,11 +49,14 @@ _INV_ALIAS = {
 _cache: Dict[str, tuple] = {}
 _lock = threading.Lock()
 
-def _cached(key: str, ttl: int, fn, accept=None):
+def _cached(key: str, ttl: int, fn, accept=None, force: bool = False):
     now = time.time()
     with _lock:
-        if key in _cache and now - _cache[key][0] < ttl:
-            return _cache[key][1]
+        hit = _cache.get(key)
+        if hit and not force and now - hit[0] < ttl:
+            if accept is None or accept(hit[1]):
+                return hit[1]
+            _cache.pop(key, None)            # 命中的缓存内容不完整/为空 -> 清掉重新计算
     value = fn()
     if accept is None or accept(value):
         with _lock:
@@ -1087,7 +1090,7 @@ def _scan_one(v: Dict) -> Optional[Dict]:
         return None
 
 
-def scan_market(min_adx: float = 0, limit: int = 30) -> Dict:
+def scan_market(min_adx: float = 0, limit: int = 30, force: bool = False) -> Dict:
     """
     扫描全部品种, 按趋势明确度排序, 筛出行情明确的品种。
     趋势明确度 = ADX强度 + 均线一致性 + 方向共振 + 波动率。
@@ -1145,8 +1148,10 @@ def scan_market(min_adx: float = 0, limit: int = 30) -> Dict:
             "top_signals": [r for r in trending[:12]],
             "scan_time": time.strftime("%Y-%m-%d %H:%M:%S"),
         }
-    # 空扫描结果(品种列表为空等上游偶发失败)不缓存, 下次请求自动重试
-    return _cached(f"scan:{min_adx}", 600, fetch, accept=lambda v: bool(v and v.get("total_scanned")))
+    # 空扫描结果(品种列表为空等上游偶发失败)不缓存, 下次请求自动重试;
+    # key 归一化: min_adx=0 时统一存 "scan:0" (原先 float 0.0 会变成 "scan:0.0", 导致广度读取总落空)
+    _mk = int(min_adx) if float(min_adx).is_integer() else min_adx
+    return _cached(f"scan:{_mk}", 600, fetch, accept=lambda v: bool(v and v.get("total_scanned")), force=force)
 
 
 # ============ 大盘概览 ============
@@ -1313,12 +1318,33 @@ def _breadth_from_results(results: List[Dict]) -> Dict:
     }
 
 
+def cached_breadth() -> Optional[Dict]:
+    """只读已缓存的市场广度(扫描结果优先), 不触发新的全市场扫描。"""
+    with _lock:
+        for k in ("scan:0", "scan:0.0"):
+            hit = _cache.get(k)
+            if hit and isinstance(hit[1], dict):
+                br = hit[1].get("breadth")
+                if isinstance(br, dict) and br.get("available"):
+                    return br
+        hit = _cache.get("market:breadth")
+        if hit and isinstance(hit[1], dict) and hit[1].get("available"):
+            return hit[1]
+    return None
+
+
 def get_market_breadth(use_scan_cache: bool = True) -> Dict:
     """市场广度: 优先复用 scan_market 缓存的全品种数据, 避免重复拉取"""
-    if use_scan_cache and "scan:0" in _cache:
-        scan = _cache["scan:0"][1]
-        # scan 结果被 min_adx 过滤过, 需用全部品种重算; 若缓存里有全量则用之
-        if scan.get("all_results"):
+    if use_scan_cache:
+        scan = None
+        with _lock:
+            for k in ("scan:0", "scan:0.0"):
+                hit = _cache.get(k)
+                if hit and isinstance(hit[1], dict) and hit[1].get("all_results"):
+                    scan = hit[1]
+                    break
+        if scan:
+            # scan 结果被 min_adx 过滤过, 需用全部品种重算; 若缓存里有全量则用之
             return _breadth_from_results(scan["all_results"])
     def fetch():
         from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -1334,36 +1360,23 @@ def get_market_breadth(use_scan_cache: bool = True) -> Dict:
                 if r:
                     results.append(r)
         return _breadth_from_results(results)
-    return _cached("market:breadth", 600, fetch)
+    return _cached("market:breadth", 600, fetch,
+                   accept=lambda v: bool(v and v.get("available") and (v.get("total") or 0) > 0))
 
 
-def get_market_overview(include_breadth: bool = True) -> Dict:
-    """大盘概览总入口。市场广度优先复用扫描缓存, 未扫描过则不阻塞。"""
-    overview = {
-        "commodity_index": get_commodity_index(),
-        "broad_index": get_broad_commodity_index(),
-        "stock_indexes": get_stock_index_futures(),
-        "update_time": time.strftime("%Y-%m-%d %H:%M:%S"),
-    }
-    if include_breadth:
-        if "scan:0" in _cache and _cache["scan:0"][1].get("breadth"):
-            overview["breadth"] = _cache["scan:0"][1]["breadth"]
-        elif "market:breadth" in _cache:
-            overview["breadth"] = _cache["market:breadth"][1]
-        else:
-            overview["breadth"] = {"available": False, "reason": "点击「开始扫描」后显示涨跌家数"}
-    # 综合大盘判断: 商品指数方向 + 市场广度 + 股指
-    ci = overview["commodity_index"]
-    br = overview.get("breadth", {})
+def _apply_overall(overview: Dict) -> Dict:
+    """按商品指数方向 + 市场广度情绪 + 股指方向合成大盘综合判断。"""
+    ci = overview.get("commodity_index") or {}
+    br = overview.get("breadth") or {}
     score = 0
     if ci.get("available"):
         score += {"up": 2, "down": -2, "sideways": 0}.get(ci.get("direction"), 0)
     if br.get("available"):
         score += {"bull": 2, "bear": -2, "neutral": 0}.get(br.get("mood"), 0)
-    si = overview.get("stock_indexes", [])
+    si = overview.get("stock_indexes") or []
     if si:
-        down_cnt = sum(1 for x in si if x["direction"] == "down")
-        up_cnt = sum(1 for x in si if x["direction"] == "up")
+        down_cnt = sum(1 for x in si if x.get("direction") == "down")
+        up_cnt = sum(1 for x in si if x.get("direction") == "up")
         if down_cnt >= 3:
             score -= 1
         elif up_cnt >= 3:
@@ -1376,6 +1389,31 @@ def get_market_overview(include_breadth: bool = True) -> Dict:
         overall, overall_cn = "neutral", "大盘震荡"
     overview["overall"] = overall
     overview["overall_cn"] = overall_cn
+    return overview
+
+
+def refresh_overview_breadth(overview: Dict) -> Dict:
+    """广度/情绪每次按当前扫描缓存补齐: 概览可能在扫描前就被缓存, 不能把"暂无"锁死。"""
+    if not isinstance(overview, dict):
+        return overview
+    br = cached_breadth()
+    if br:
+        overview["breadth"] = br
+    overview.setdefault("breadth", {"available": False, "reason": "点击「开始扫描」后显示涨跌家数"})
+    return _apply_overall(overview)
+
+
+def get_market_overview(include_breadth: bool = True) -> Dict:
+    """大盘概览总入口。市场广度优先复用扫描缓存, 未扫描过则不阻塞。"""
+    overview = {
+        "commodity_index": get_commodity_index(),
+        "broad_index": get_broad_commodity_index(),
+        "stock_indexes": get_stock_index_futures(),
+        "update_time": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    if include_breadth:
+        overview["breadth"] = cached_breadth() or {"available": False, "reason": "点击「开始扫描」后显示涨跌家数"}
+    _apply_overall(overview)
     # 全球宏观变量(美元/美债/战争/油/金)位置与情景推演
     try:
         overview["macro_variables"] = get_macro_variables()

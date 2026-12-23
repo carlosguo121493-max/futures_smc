@@ -19,6 +19,15 @@ STATIC_DIR = os.path.join(BASE_DIR, "static")
 app = FastAPI(title="期货 SMC + 缠论分析与复盘系统", version="1.0")
 
 
+@app.middleware("http")
+async def _api_no_store(request, call_next):
+    """接口响应禁止浏览器/WebView 缓存, 避免旧 JSON(如空的扫描/温度结果)命中本地缓存。"""
+    resp = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 def _panel(key: str, fn, refresh: bool = False, accept=None):
     """面板级日缓存: 同一收盘时段内直接复用, 刷新参数可强制重算。"""
     value = daycache.day_cached(key, fn, force=refresh, accept=accept)
@@ -297,14 +306,17 @@ def api_external(symbol: str, name: str = "", refresh: bool = False):
 
 @app.get("/api/scan")
 def api_scan(min_adx: float = 0, limit: int = 30, refresh: bool = False):
-    # 扫描结果为空(通常上游品种列表偶发失败)时不写入日缓存, 允许下次重试而不是锁死整个收盘时段
-    return _panel(f"scan:{min_adx}:{limit}", lambda: macro.scan_market(min_adx, limit), refresh,
-                  accept=lambda v: bool(v and v.get("total_scanned")))
+    # 扫描结果为空(通常上游品种列表偶发失败)时不写入日缓存, 允许下次重试而不是锁死整个收盘时段;
+    # refresh=True 同时跳过 macro 内部缓存, 真正清掉坏缓存重新扫描
+    return _panel(f"scan:{min_adx}:{limit}", lambda: macro.scan_market(min_adx, limit, force=refresh), refresh,
+                  accept=lambda v: bool(v and v.get("total_scanned") and v.get("breadth", {}).get("available")))
 
 
 @app.get("/api/market-overview")
 def api_market_overview(refresh: bool = False):
-    return _panel("market:overview", macro.get_market_overview, refresh)
+    # 概览主体走日缓存; 广度/情绪每次按当前扫描缓存实时补齐(否则先打开概览后扫描会一直停在"暂无")
+    v = _panel("market:overview", lambda: macro.get_market_overview(include_breadth=False), refresh)
+    return macro.refresh_overview_breadth(dict(v)) if isinstance(v, dict) else v
 
 
 @app.get("/api/index-chart")

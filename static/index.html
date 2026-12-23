@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>期货 SMC + 缠论分析与复盘系统</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/style.css?v=20261223q">
+<link rel="stylesheet" href="/static/css/style.css?v=20261223r">
 </head>
 <body>
 <div class="scanline"></div>
@@ -490,6 +490,7 @@
   <div class="review-card market-temp-card" id="marketTempCard">
     <div class="card-head"><span class="card-icon">🌡️</span> 市场温度
       <span class="rec-head-note" id="tempTime">全市场情绪 · 收盘后更新</span>
+      <button id="tempRefreshBtn" class="btn-icon" title="清除缓存并重新扫描"><span>↻</span></button>
     </div>
     <div class="card-body" id="marketTempBody">
       <div class="rec-loading"><span class="rec-spin"></span>加载市场温度...</div>
@@ -641,7 +642,7 @@
 </div>
 
 <script src="/static/js/lightweight-charts.min.js"></script>
-<script src="/static/js/app.js?v=20261223q"></script>
+<script src="/static/js/app.js?v=20261223r"></script>
 <script>
 // App 环境标记: 启用底部导航 + 精简顶栏
 (function () {

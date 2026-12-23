@@ -2210,19 +2210,48 @@ function renderEquityChart(cumulative) {
 // ==================== 复盘: 市场温度仪表 ====================
 // 复用扫描结果(日缓存), 不额外请求行情; 与扫描页共用涨跌家数与异动品种口径。
 let marketTempLoaded = false;
+let marketTempLoading = false;
+function _tempScanValid(d) {
+  return !!(d && d.breadth && d.breadth.available !== false
+    && (d.breadth.total || 0) > 0 && Array.isArray(d.all_results) && d.all_results.length);
+}
+async function _fetchTempScan(refresh) {
+  const res = await fetch(`/api/scan${refresh ? '?refresh=1' : ''}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
 async function loadMarketTemp(force = false) {
   const body = $('marketTempBody');
   if (!body) return;
   if (marketTempLoaded && !force) return;
-  marketTempLoaded = true;   // 先置位, 避免切 tab 反复请求
+  if (marketTempLoading) return;
+  marketTempLoading = true;
+  const btn = $('tempRefreshBtn');
+  setBtnLoading(btn, true);
+  if (force) body.innerHTML = '<div class="rec-loading"><span class="rec-spin"></span>正在清除缓存重新扫描全市场...</div>';
   try {
-    const res = await fetch('/api/scan');
-    const d = await res.json();
+    let d = await _fetchTempScan(force);
+    // 命中的缓存内容不完整/为空(如上次扫描失败、旧缓存缺 breadth): 自动清缓存重新请求一次
+    if (!_tempScanValid(d) && !force) {
+      d = await _fetchTempScan(true);
+    }
+    if (!_tempScanValid(d)) throw new Error('扫描结果为空');
     renderMarketTemp(d);
+    marketTempLoaded = true;
   } catch (e) {
-    body.innerHTML = '<div class="temp-empty">市场温度暂不可用，稍后重试</div>';
     marketTempLoaded = false;
+    body.innerHTML = `<div class="temp-empty">市场温度暂不可用（${escHtml(e.message || '请求失败')}）<button type="button" class="temp-retry" id="tempRetryBtn">清除缓存重试</button></div>`;
+    const rb = $('tempRetryBtn');
+    if (rb) rb.addEventListener('click', () => loadMarketTemp(true));
+    const timeEl = $('tempTime');
+    if (timeEl) timeEl.textContent = '加载失败 · 点 ↻ 重新拉取';
+  } finally {
+    marketTempLoading = false;
+    setBtnLoading(btn, false);
   }
+}
+if ($('tempRefreshBtn')) {
+  $('tempRefreshBtn').addEventListener('click', () => loadMarketTemp(true));
 }
 function renderMarketTemp(d) {
   const body = $('marketTempBody');
@@ -5046,7 +5075,8 @@ function finishSimDrag(key, pos) {
 
 async function loadMarketOverview() {
   try {
-    const res = await fetch('/api/market-overview');
+    const res = await fetch('/api/market-overview', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     marketData = await res.json();
     renderMarketOverview();
   } catch (e) {
@@ -5124,14 +5154,25 @@ $('scanBtn').addEventListener('click', async () => {
   document.querySelector('#scanTable tbody').innerHTML = '<tr><td colspan="17" class="empty-hint">正在扫描全市场品种，请稍候...</td></tr>';
   try {
     const minAdx = $('scanMinAdx').value;
-    const res = await fetch(`/api/scan?min_adx=${minAdx}&limit=50`);
-    scanData = await res.json();
+    const _fetchScan = async (refresh) => {
+      const res = await fetch(`/api/scan?min_adx=${minAdx}&limit=50${refresh ? '&refresh=1' : ''}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    };
+    let d = await _fetchScan(false);
+    // 命中空/残缺缓存时自动清缓存重扫一次
+    if (!d || !(d.total_scanned > 0)) d = await _fetchScan(true);
+    if (!d || !(d.total_scanned > 0)) throw new Error('扫描结果为空');
+    scanData = d;
     renderScan();
-    // 扫描后重算大盘综合判断(商品指数 + 股指)
+    // 扫描后同步大盘广度/情绪并重算综合判断(商品指数 + 广度 + 股指)
     if (marketData) {
+      if (scanData.breadth && scanData.breadth.available) marketData.breadth = scanData.breadth;
       const ci = marketData.commodity_index || {};
       let score = 0;
       if (ci.available) score += {up:2,down:-2,sideways:0}[ci.direction] || 0;
+      const br = marketData.breadth || {};
+      if (br.available) score += {bull:2,bear:-2,neutral:0}[br.mood] || 0;
       const si = marketData.stock_indexes || [];
       const dc = si.filter(x => x.direction === 'down').length, uc = si.filter(x => x.direction === 'up').length;
       if (dc >= 3) score -= 1; else if (uc >= 3) score += 1;
@@ -5141,8 +5182,8 @@ $('scanBtn').addEventListener('click', async () => {
     }
     toast(`扫描完成，发现 ${scanData.trending_count} 个趋势明确的品种`, 'success');
   } catch (e) {
-    document.querySelector('#scanTable tbody').innerHTML = '<tr><td colspan="17" class="empty-hint">扫描失败，请重试</td></tr>';
-    toast('扫描失败', 'error');
+    document.querySelector('#scanTable tbody').innerHTML = `<tr><td colspan="17" class="empty-hint">扫描失败：${escHtml(e.message || '请重试')}</td></tr>`;
+    toast('扫描失败，请重试', 'error');
   } finally {
     btn.textContent = orig;
     btn.disabled = false;

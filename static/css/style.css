@@ -2177,6 +2177,8 @@ tr:hover td{background:rgba(56,189,248,.04)}
 .temp-mover b{font-family:var(--mono);margin-left:5px}
 .temp-mover.up b{color:var(--up)}.temp-mover.down b{color:var(--down)}
 .temp-empty{font-size:10px;color:var(--text3)}
+.temp-retry{margin-left:8px;padding:2px 8px;font-size:10px;border-radius:6px;border:1px solid rgba(56,189,248,.35);background:rgba(56,189,248,.1);color:#7dd3fc;cursor:pointer}
+.temp-retry:hover{background:rgba(56,189,248,.2)}
 
 /* ============ 大盘概览: 可点击卡片 + 指数K线弹窗 ============ */
 .mo-clickable{cursor:pointer;transition:border-color .18s,transform .18s,box-shadow .18s}

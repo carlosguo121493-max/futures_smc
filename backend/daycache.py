@@ -59,14 +59,17 @@ def day_cached(key: str, fn: Callable[[], Any], *, force: bool = False,
     bucket = session_bucket()
     with _GUARD:
         hit = _DAY.get(key)
-        if hit and hit[0] == bucket and not force:
+        # 命中也要校验: 旧版本/异常写入的空结果或残缺结果视为坏缓存, 丢弃重算
+        if hit and hit[0] == bucket and not force and (accept is None or accept(hit[1])):
             return hit[1]
         lock = _LOCKS.setdefault(key, threading.Lock())
     with lock:                                    # 同一 key 只算一次, 不同 key 并行
         with _GUARD:
             hit = _DAY.get(key)
-            if hit and hit[0] == bucket and not force:
+            if hit and hit[0] == bucket and not force and (accept is None or accept(hit[1])):
                 return hit[1]
+            if hit and hit[0] == bucket and not force:
+                _DAY.pop(key, None)          # 命中但校验不通过 -> 清掉坏缓存
         value = fn()
         if accept is None or accept(value):
             with _GUARD:
