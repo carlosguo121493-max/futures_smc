@@ -2963,3 +2963,8 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
   .rec-kpis .prob-card span{font-size:8px}
   .rec-kpis .prob-card b{font-size:12.5px}
 }
+/* 柱状图位置分位口径说明: 单行不换行, 超宽可横向滚动 */
+.burst-pos-note{display:block;white-space:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+  font-size:8.8px;line-height:1.5;color:var(--text3);margin-top:5px;padding:4px 7px;
+  background:rgba(7,11,20,.35);border:1px solid rgba(148,163,184,.1);border-radius:7px}
+.burst-pos-note::-webkit-scrollbar{display:none}

@@ -6565,9 +6565,11 @@ function burstChartSvg(series, segments) {
     if (peakIdx < 0) return;
     const x = PAD_L + peakIdx * bw + bw / 2;
     const c = seg.direction === '上涨' ? '#ff5b6e' : '#2ee6a8';
-    segMarks += `<path class="burst-band" data-i="${k}" data-out="${seg.outcome || 'pending'}" data-dir="${seg.direction || ''}" data-quad="${seg.quad || ''}" d="M${x.toFixed(1)},${PAD_T - 2} l-3,-5 l6,0 z" fill="${c}"/>`;
+    const posInfo = seg.price_pos_cn != null ? ` · 位置 ${seg.price_pos_cn}${Math.round(seg.price_pos)}%` : '';
+    const bandTip = `#${k + 1} ${String(seg.start_time || '').slice(5, 16)} ${seg.direction || ''} · 强度 ${seg.score}${posInfo}`;
+    segMarks += `<path class="burst-band" data-i="${k}" data-out="${seg.outcome || 'pending'}" data-dir="${seg.direction || ''}" data-quad="${seg.quad || ''}" d="M${x.toFixed(1)},${PAD_T - 2} l-3,-5 l6,0 z" fill="${c}"><title>${_hesc(bandTip)}</title></path>`;
     if (x - __lastLabelX >= 11) {
-      segMarks += `<text class="burst-band" data-i="${k}" data-out="${seg.outcome || 'pending'}" data-dir="${seg.direction || ''}" data-quad="${seg.quad || ''}" x="${x.toFixed(1)}" y="9" text-anchor="middle" font-size="8" fill="${c}">${k + 1}</text>`;
+      segMarks += `<text class="burst-band" data-i="${k}" data-out="${seg.outcome || 'pending'}" data-dir="${seg.direction || ''}" data-quad="${seg.quad || ''}" x="${x.toFixed(1)}" y="9" text-anchor="middle" font-size="8" fill="${c}">${k + 1}<title>${_hesc(bandTip)}</title></text>`;
       __lastLabelX = x;
     }
   });
@@ -6806,6 +6808,7 @@ function renderBurst(d) {
     </div>
     ${wgCount ? `<div class="burst-weekend-line">🗓 周末缺口 <b>${wgCount}</b> 处已单列（周五夜盘/周一开盘的量能虚高不并入实体峰值，避免霸榜）</div>` : ''}
     <div class="burst-chart" id="burstChartWrap">${svg}<div class="burst-tip" id="burstTip" hidden></div><div class="burst-legend">${legend}</div>
+      <div class="burst-pos-note">位置(低位/中低/中位/中高/偏高)=收盘价在近120根K线高低区间的分位，0=区间底、100=区间顶(相对位置，非绝对价格)：&lt;25低位 · 25~40中低 · 40~60中位 · 60~75中高 · ≥75偏高</div>
       <div class="burst-filter-bar" id="burstFilterBar"><span class="bf-label">点状态筛选高亮</span>${['continue','fade','reverse','sweep','pending'].map(k => `<button type="button" class="bf-chip ${OC_CLS[k]}" data-out="${k}">${OC_TXT[k]} <b>${outCounts[k] || 0}</b></button>`).join('')}<button type="button" class="bf-clear" id="burstFilterClear">清除</button></div>
     </div>
     ${validHtml}
@@ -6928,8 +6931,9 @@ function renderBurst(d) {
       }
       const t = String(s.time || '').slice(5, 16);
       const dirTxt = (s.change || 0) >= 0 ? '上涨' : '下跌';
+      const posTxt = seg ? `<i>位置</i><b>${seg.price_pos_cn}${Math.round(seg.price_pos)}%</b>` : '';
       tip.innerHTML = `<div class="bt-time">${t} <em class="${dirTxt === '上涨' ? 'up' : 'down'}">${dirTxt}</em></div>`
-        + `<div class="bt-row"><i>强度</i><b>${s.score}</b><i>量</i><b>${s.vol_ratio ?? '—'}x</b><i>振</i><b>${s.range_ratio ?? '—'}x</b><i>仓</i><b>${s.oi_ratio ?? '—'}x</b></div>`
+        + `<div class="bt-row"><i>强度</i><b>${s.score}</b><i>量</i><b>${s.vol_ratio ?? '—'}x</b><i>振</i><b>${s.range_ratio ?? '—'}x</b><i>仓</i><b>${s.oi_ratio ?? '—'}x</b>${posTxt}</div>`
         + `<div class="bt-trend ${trendCls}">${trendTxt}</div>`;
       tip.hidden = false;
       // 定位: 限制在图内, 手指上方显示
