@@ -27,7 +27,7 @@ from typing import Dict, List, Optional, Tuple
 
 from . import data, external
 
-# 特征权重(加权欧氏距离): 涨跌方向与幅度最重要, 其次量能与影线形态
+# 特征权重(加权欧氏距离): 涨跌方向与幅度最重要, 其次趋势背景与影线形态
 FEATURE_W = {
     "chg": 1.6,        # 当日涨跌幅(%)
     "body": 0.8,       # 实体占振幅比(趋势力度)
@@ -36,8 +36,12 @@ FEATURE_W = {
     "range": 0.9,      # 振幅(%)
     "volr": 0.4,       # 量比(盘中未收盘, 权重降低避免主导匹配)
     "clv": 0.8,        # 收盘在日内区间的位置[-1,1]
-    "ma20dev": 0.6,    # 收盘相对MA20偏离(%)
-    "mom5": 0.6,       # 近5日动量(%)
+    "ma20dev": 0.8,    # 收盘相对MA20偏离(%)
+    "mom5": 0.8,       # 近5日动量(%)
+    "ma20_slope": 1.0, # 均线斜率(近10日MA5变化%, 中期趋势方向)
+    "ma5_ma20": 0.7,   # MA5相对MA20偏离(短期均线排列)
+    "pos20": 0.6,      # 收盘在近20日高低区间的分位(0~100, 趋势位置)
+    "trend20": 0.9,    # 近20日累计涨跌%(中期趋势强弱)
 }
 MIN_GAP = 4           # 相似日之间的最小间隔(交易日), 让样本分散
 TOP_N = 12            # 保留的相似日数量
@@ -45,7 +49,7 @@ HIST_BARS = 2000      # 历史回溯根数(~8年)
 
 
 def _features(bars: List[Dict], i: int) -> Optional[Dict]:
-    """计算第 i 根相对其历史的形态特征(尺度无关)。"""
+    """计算第 i 根相对其历史的形态+趋势特征(尺度无关)。"""
     if i < 20 or i >= len(bars):
         return None
     b = bars[i]
@@ -62,11 +66,35 @@ def _features(bars: List[Dict], i: int) -> Optional[Dict]:
     vol = float(b.get("volume", 0) or 0)
     avg_vol = sum(float(bars[j].get("volume", 0) or 0) for j in range(i - 20, i)) / 20
     volr = vol / avg_vol if avg_vol > 0 else 1.0
-    ma20 = sum(float(bars[j].get("close", 0)) for j in range(i - 20, i)) / 20
+    closes = [float(bars[j].get("close", 0) or 0) for j in range(i - 20, i + 1)]
+    ma20 = sum(closes[:20]) / 20
+    ma5 = sum(closes[-5:]) / 5
+    ma5_prev = sum(closes[5:10]) / 5  # 10日前MA5(需 i>=20, 索引 5..9 对应 i-15..i-11)
     ma20dev = (c - ma20) / ma20 * 100 if ma20 else 0
     mom5 = (c / float(bars[i - 5].get("close", 0)) - 1) * 100 if float(bars[i - 5].get("close", 0)) else 0
+    ma20_slope = (ma5 / ma5_prev - 1) * 100 if ma5_prev else 0
+    ma5_ma20 = (ma5 - ma20) / ma20 * 100 if ma20 else 0
+    hi20 = max(float(bars[j].get("high", 0) or c) for j in range(i - 20, i + 1))
+    lo20 = min(float(bars[j].get("low", 0) or c) for j in range(i - 20, i + 1))
+    pos20 = (c - lo20) / (hi20 - lo20) * 100 if hi20 > lo20 else 50.0
+    trend20 = (c / closes[0] - 1) * 100 if closes[0] else 0
     return {"chg": chg, "body": body, "upper": upper, "lower": lower,
-            "range": rng, "volr": volr, "clv": clv, "ma20dev": ma20dev, "mom5": mom5}
+            "range": rng, "volr": volr, "clv": clv, "ma20dev": ma20dev, "mom5": mom5,
+            "ma20_slope": ma20_slope, "ma5_ma20": ma5_ma20, "pos20": pos20, "trend20": trend20}
+
+
+def _trend_of(f: Dict) -> str:
+    """趋势方向: 均线斜率+均线排列+近20日强弱合成, 用于保证相似日趋势也相似。"""
+    score = f["ma20_slope"] + 0.6 * f["ma5_ma20"] + 0.3 * f["trend20"]
+    if score >= 1.2:
+        return "up"
+    if score <= -1.2:
+        return "down"
+    return "flat"
+
+
+def _trend_cn(t: str) -> str:
+    return {"up": "上升趋势", "down": "下降趋势", "flat": "震荡趋势"}.get(t, "震荡趋势")
 
 
 def _zscore_params(bars: List[Dict]) -> Dict[str, Tuple[float, float]]:
@@ -256,24 +284,31 @@ def analyze_history(symbol: str, name: str = "") -> Dict:
             raw_volr = today_bar["volume"] * vol_scale / avg_vol20
             qf["volr"] = (1.0 + (raw_volr - 1.0) * 0.5) if not is_fallback else raw_volr
 
-    # 3) 找相似日
-    cands = []
+    # 3) 找相似日: 形态特征 + 趋势背景一起匹配, 趋势方向一致的优先(不足才放宽)
+    qt = _trend_of(qf)
+    cands, cands_soft = [], []
     for i in range(20, len(hist)):
         f = _features(hist, i)
         if not f:
             continue
         d = _dist(qf, f, z)
-        cands.append((d, i, f))
+        (cands if _trend_of(f) == qt else cands_soft).append((d, i, f))
     cands.sort(key=lambda x: x[0])
+    cands_soft.sort(key=lambda x: x[0])
 
     picked: List[Tuple[float, int, Dict]] = []
-    last_i = 10 ** 9
     for d, i, f in cands:
-        if last_i - i >= MIN_GAP:
+        if all(abs(i - p[1]) >= MIN_GAP for p in picked):
             picked.append((d, i, f))
-            last_i = i
         if len(picked) >= TOP_N:
             break
+    # 趋势一致样本太少(<4)才放宽补不同趋势, 保证「趋势也相似」
+    if len(picked) < 4:
+        for d, i, f in cands_soft:
+            if all(abs(i - p[1]) >= MIN_GAP for p in picked):
+                picked.append((d, i, f))
+            if len(picked) >= TOP_N:
+                break
     if not picked:
         return {"available": False, "reason": "未找到相似历史走势", "symbol": symbol, "name": name}
 
@@ -294,6 +329,7 @@ def analyze_history(symbol: str, name: str = "") -> Dict:
         b = hist[i]
         r1, r2, r3 = ret_after(i, 1), ret_after(i, 2), ret_after(i, 3)
         ext_chg = _futures_of(str(b["time"])[:10], ext_hist, ak_code)
+        ft = _trend_of(f)
         similar.append({
             "date": str(b["time"])[:10],
             "similarity": round(max(0, 100 - d * 12), 1),
@@ -301,6 +337,9 @@ def analyze_history(symbol: str, name: str = "") -> Dict:
             "chg": round(f["chg"], 2),
             "volr": round(f["volr"], 2),
             "pattern": _pattern_cn(f),
+            "trend": ft,
+            "trend_cn": _trend_cn(ft),
+            "trend_match": ft == qt,
             "ext_chg": ext_chg,
             "r1": r1, "r2": r2, "r3": r3,
         })
@@ -351,9 +390,10 @@ def analyze_history(symbol: str, name: str = "") -> Dict:
         s3_txt = (f"历史上这 {s3['count']} 个相似日之后第3天，{s3['up_prob']}% 概率收涨、"
                   f"平均 {s3['avg']:+.2f}%（中位 {s3['median']:+.2f}%），整体{bias}")
     day_word = "今天" if not is_fallback else f"{trade_day.month}月{trade_day.day}日（上一交易日）"
+    trend_same = sum(1 for s in similar if s["trend_match"])
     narrative = (
-        f"{day_word}呈「{today_pat}」形态（涨跌 {qf['chg']:+.2f}%、振幅 {qf['range']:.2f}%、量比 {qf['volr']:.2f}）。"
-        f"在近 {len(hist)} 个交易日里找到 {len(similar)} 个形态相近的日子。{s3_txt}。"
+        f"{day_word}呈「{today_pat}」形态、处于{_trend_cn(qt)}（涨跌 {qf['chg']:+.2f}%、振幅 {qf['range']:.2f}%、量比 {qf['volr']:.2f}）。"
+        f"在近 {len(hist)} 个交易日里找到 {len(similar)} 个形态与趋势均相近的日子（趋势一致 {trend_same}/{len(similar)}）。{s3_txt}。"
     )
 
     return {
@@ -364,11 +404,17 @@ def analyze_history(symbol: str, name: str = "") -> Dict:
         "hist_bars": len(hist),
         "query": {
             "pattern": today_pat,
+            "trend": qt, "trend_cn": _trend_cn(qt),
             "chg": round(qf["chg"], 2), "range": round(qf["range"], 2),
             "volr": round(qf["volr"], 2), "clv": round(qf["clv"], 2),
             "body": round(qf["body"], 2), "ma20dev": round(qf["ma20dev"], 2),
             "mom5": round(qf["mom5"], 2),
+            "ma20_slope": round(qf["ma20_slope"], 2),
+            "ma5_ma20": round(qf["ma5_ma20"], 2),
+            "pos20": round(qf["pos20"], 1),
+            "trend20": round(qf["trend20"], 2),
         },
+        "trend_same": trend_same,
         "similar": similar,
         "forward": {"d1": s1, "d2": s2, "d3": s3},
         "cause": cause,

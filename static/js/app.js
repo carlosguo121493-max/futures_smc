@@ -6459,7 +6459,7 @@ function renderBurstMulti(d) {
 }
 
 // 突变强度柱状图(逐根K线) + 收盘价叠底(右轴): 让突变长在价格上, 能看出低位启动/高位派发
-function burstChartSvg(series, segments) {
+function burstChartSvg(series, segments, divEvents) {
   // 按屏宽选 viewBox 宽度, 避免窄屏把 900 宽压扁导致文字看不清
   const W = (typeof window !== 'undefined' && window.innerWidth <= 640) ? 400 : 860;
   const H = 228, PAD_L = 26, PAD_R = 46, PAD_T = 24, PAD_B = 36;
@@ -6573,8 +6573,33 @@ function burstChartSvg(series, segments) {
       __lastLabelX = x;
     }
   });
-  const svg = `<svg class="burst-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${dayLines}${grid}${bars}${priceLine}${timeTicks}${dateLabels}${segMarks}</svg>`;
-  const legend = `<span class="burst-lg" data-filter-dir="上涨"><i style="background:#ff5b6e"></i>上涨突变</span><span class="burst-lg" data-filter-dir="下跌"><i style="background:#2ee6a8"></i>下跌突变</span><span class="burst-lg"><i class="dash"></i>突变阈值</span><span class="burst-lg"><i style="background:#c7d2fe;height:2px;width:14px;border-radius:0"></i>收盘价(右轴)</span>`;
+  // ---- 顶/底背离标记(贴着收盘价线, 与下方衰竭检测卡片一一对应) ----
+  const divIdx = t => series.findIndex(s => s.time === String(t || '').slice(0, 19));
+  const clampY = y => Math.max(PAD_T + 2, Math.min(PAD_T + plotH - 2, y));
+  let divMarks = '';
+  (divEvents || []).forEach((e, j) => {
+    const i1 = e.p1_i != null ? e.p1_i : divIdx(e.p1_time);
+    const i2 = e.p2_i != null ? e.p2_i : divIdx(e.p2_time);
+    if (i1 < 0 || i2 < 0) return;
+    const x1 = PAD_L + i1 * bw + bw / 2, x2 = PAD_L + i2 * bw + bw / 2;
+    const y1 = clampY(pyOf(e.p1_price)), y2 = clampY(pyOf(e.p2_price));
+    const col = e.kind === 'top' ? '#ffb37a' : '#7dd3fc';
+    const tip = `${e.kind_cn}${e.strong ? '·强衰竭' : ''} #${j + 1} ${String(e.p1_time || '').slice(5, 16)} → ${String(e.p2_time || '').slice(5, 16)} · ${e.p1_price} → ${e.p2_price} · ${e.reason || ''}`;
+    const tri = e.kind === 'top'
+      ? `M${x2.toFixed(1)},${(y2 - 3).toFixed(1)} l-4.5,-7 l9,0 z`
+      : `M${x2.toFixed(1)},${(y2 + 3).toFixed(1)} l-4.5,7 l9,0 z`;
+    const lblY = e.kind === 'top' ? (y2 - 12) : (y2 + 15);
+    divMarks += `<path class="div-link" data-div="${e.kind}" data-di="${j}" d="M${x1.toFixed(1)},${y1.toFixed(1)} L${x2.toFixed(1)},${y2.toFixed(1)}" fill="none" stroke="${col}" stroke-width="1.1" stroke-dasharray="3 2" opacity=".7"><title>${_hesc(tip)}</title></path>`
+      + `<circle class="div-link" data-div="${e.kind}" data-di="${j}" cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="1.8" fill="${col}" opacity=".8"><title>${_hesc(tip)}</title></circle>`
+      + `<path class="div-mark" data-div="${e.kind}" data-di="${j}" d="${tri}" fill="${col}" stroke="#070b14" stroke-width=".7"><title>${_hesc(tip)}</title></path>`
+      + `<text class="div-mark-lbl" data-div="${e.kind}" data-di="${j}" x="${x2.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" font-size="7.5" fill="${col}" pointer-events="none">${e.kind === 'top' ? '顶' : '底'}${j + 1}</text>`;
+  });
+  const svg = `<svg class="burst-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${dayLines}${grid}${bars}${priceLine}${divMarks}${timeTicks}${dateLabels}${segMarks}</svg>`;
+  const divN = { top: 0, bottom: 0 };
+  (divEvents || []).forEach(e => { if (divN[e.kind] != null) divN[e.kind]++; });
+  const legend = `<span class="burst-lg" data-filter-dir="上涨"><i style="background:#ff5b6e"></i>上涨突变</span><span class="burst-lg" data-filter-dir="下跌"><i style="background:#2ee6a8"></i>下跌突变</span><span class="burst-lg"><i class="dash"></i>突变阈值</span><span class="burst-lg"><i style="background:#c7d2fe;height:2px;width:14px;border-radius:0"></i>收盘价(右轴)</span>`
+    + (divN.top ? `<span class="burst-lg" data-filter-div="top"><i style="background:#ffb37a"></i>顶背离</span>` : '')
+    + (divN.bottom ? `<span class="burst-lg" data-filter-div="bottom"><i style="background:#7dd3fc"></i>底背离</span>` : '');
   return { svg, legend, geom };
 }
 
@@ -6675,7 +6700,10 @@ function renderBurst(d) {
   else if (s.recent_dir === '分歧') setChip('burstChip', `${s.count}处 · 近3段多空交替`, 'warn');
   else setChip('burstChip', `${s.count}处`, 'flat');
 
-  const { svg, legend, geom } = burstChartSvg(d.series || [], segs);
+  const divEvents = (d.divergence && d.divergence.events) || [];
+  const divN = { top: 0, bottom: 0 };
+  divEvents.forEach(e => { if (divN[e.kind] != null) divN[e.kind]++; });
+  const { svg, legend, geom } = burstChartSvg(d.series || [], segs, divEvents);
   state.burstGeom = geom;  // 触控命中用
   state.burstOutcomeCounts = segs.reduce((a, x) => { const k = x.outcome || 'pending'; a[k] = (a[k] || 0) + 1; return a; }, {});
   const outCounts = state.burstOutcomeCounts;
@@ -6727,12 +6755,11 @@ function renderBurst(d) {
       <div class="burst-quad-count">${quadChips}<button type="button" class="bf-clear bq-clear" id="quadFilterClear">清除</button><span class="bq-hint">点象限/数字筛象限 · 点气泡/表格行定位单条</span></div>
     </div>` : '';
 
-  // 衰竭检测(量价仓背离)
+  // 衰竭检测(量价仓背离): 卡片与柱状图顶/底背离标记一一对应, 点击可 toggle
   const div = d.divergence || {};
   let divHtml = '';
   if (div.available) {
-    const evs = (div.events || []).slice(0, 3);
-    const items = evs.length ? evs.map(e => `<div class="div-item ${e.kind}${e.strong ? ' strong' : ''}">
+    const items = divEvents.length ? divEvents.map((e, j) => `<div class="div-item ${e.kind}${e.strong ? ' strong' : ''}" data-div="${e.kind}" data-di="${j}" title="点击在柱状图上定位该背离">
         <div class="div-head">
           <em class="div-tag ${e.kind}">${e.kind_cn}${e.strong ? ' · 强衰竭' : ''}</em>
           <span class="div-time">${String(e.p1_time || '').slice(5, 16)} → ${String(e.p2_time || '').slice(5, 16)}</span>
@@ -6742,7 +6769,7 @@ function renderBurst(d) {
         <div class="div-note">${_hesc(e.note)}</div>
       </div>`).join('') : '<div class="burst-sub-loading">当前周期未识别到明显的量价仓背离</div>';
     divHtml = `<div class="burst-sec">
-        <div class="burst-sec-title">衰竭检测 · 量价仓背离 <span>价格新高/新低，但窗口量能或持仓变动跟不上</span></div>
+        <div class="burst-sec-title">衰竭检测 · 量价仓背离 <span>价格新高/新低，但窗口量能或持仓变动跟不上 · 对应柱状图「顶/底」标记，可点筛选</span></div>
         ${items}
         <div class="burst-sec-note">⚠ ${_hesc(div.note || '')}</div>
       </div>`;
@@ -6809,7 +6836,7 @@ function renderBurst(d) {
     ${wgCount ? `<div class="burst-weekend-line">🗓 周末缺口 <b>${wgCount}</b> 处已单列（周五夜盘/周一开盘的量能虚高不并入实体峰值，避免霸榜）</div>` : ''}
     <div class="burst-chart" id="burstChartWrap">${svg}<div class="burst-tip" id="burstTip" hidden></div><div class="burst-legend">${legend}</div>
       <div class="burst-pos-note">位置(低位/中低/中位/中高/偏高)=收盘价在近120根K线高低区间的分位，0=区间底、100=区间顶(相对位置，非绝对价格)：&lt;25低位 · 25~40中低 · 40~60中位 · 60~75中高 · ≥75偏高</div>
-      <div class="burst-filter-bar" id="burstFilterBar"><span class="bf-label">点状态筛选高亮</span>${['continue','fade','reverse','sweep','pending'].map(k => `<button type="button" class="bf-chip ${OC_CLS[k]}" data-out="${k}">${OC_TXT[k]} <b>${outCounts[k] || 0}</b></button>`).join('')}<button type="button" class="bf-clear" id="burstFilterClear">清除</button></div>
+      <div class="burst-filter-bar" id="burstFilterBar"><span class="bf-label">点状态/背离筛选</span>${['continue','fade','reverse','sweep','pending'].map(k => `<button type="button" class="bf-chip ${OC_CLS[k]}" data-out="${k}">${OC_TXT[k]} <b>${outCounts[k] || 0}</b></button>`).join('')}${(divN.top || divN.bottom) ? '<span class="bf-sep"></span>' : ''}${divN.top ? `<button type="button" class="bf-chip bf-div-top" data-div="top">顶背离 <b>${divN.top}</b></button>` : ''}${divN.bottom ? `<button type="button" class="bf-chip bf-div-bottom" data-div="bottom">底背离 <b>${divN.bottom}</b></button>` : ''}<button type="button" class="bf-clear" id="burstFilterClear">清除</button></div>
     </div>
     ${validHtml}
     ${sigHtml}
@@ -6822,34 +6849,56 @@ function renderBurst(d) {
     </div>` : '<div class="burst-none">当前周期未检测到突变时段（量价仓均处常态）</div>'}
     ${divHtml}`;
 
-  // ---- 统一筛选(toggle): 状态/方向/四象限/单条序号四选一且互斥, 整块共用同一套高亮逻辑 ----
+  // ---- 统一筛选(toggle): 状态/方向/四象限/单条序号/顶底背离 五选一且互斥, 整块共用同一套高亮逻辑 ----
   // 作用范围: 柱状图(柱体+三角标记+方向图例)、四象限(区域/标签/散点/统计chip)、明细表行
   // 点表格行/气泡 = 定位单个时段(只突出对应气泡, 不突出象限); 点象限/数字 = 按象限筛选
-  state.burstFilter = { out: null, dir: null, quad: null, idx: null };
+  state.burstFilter = { out: null, dir: null, quad: null, idx: null, div: null };
+  const _seriesIdx = t => (d.series || []).findIndex(s => s.time === String(t || '').slice(0, 19));
+  const _divRanges = divEvents.map((e, j) => ({
+    j, kind: e.kind,
+    a: e.p1_i != null ? e.p1_i : _seriesIdx(e.p1_time),
+    b: e.p2_i != null ? e.p2_i : _seriesIdx(e.p2_time),
+  })).filter(r => r.a >= 0 && r.b >= 0);
+  const _segDivKinds = seg => {
+    if (!seg) return new Set();
+    const a = _seriesIdx(seg.start_time), b = _seriesIdx(seg.end_time);
+    const sa = a >= 0 ? a : 0, sb = b >= 0 ? b : (d.series || []).length - 1;
+    const kinds = new Set();
+    _divRanges.forEach(r => { if (Math.min(r.a, r.b) <= sb && Math.max(r.a, r.b) >= sa) kinds.add(r.kind); });
+    return kinds;
+  };
+  const _seriesDivKinds = i => {
+    const kinds = new Set();
+    _divRanges.forEach(r => { if (i >= Math.min(r.a, r.b) && i <= Math.max(r.a, r.b)) kinds.add(r.kind); });
+    return kinds;
+  };
   const applyBurstFilter = () => {
     const f = state.burstFilter;
-    const idxMode = f.idx != null;
-    const active = !!(f.out || f.dir || f.quad || idxMode);
-    const match = (out, dir, quad, idx) => {
+    const idxMode = f.idx != null, divMode = f.div != null, quadMode = !!f.quad;
+    const active = !!(f.out || f.dir || quadMode || idxMode || divMode);
+    const match = (out, dir, quad, idx, divKinds) => {
       if (idxMode) return idx === f.idx;
-      return (!f.out || out === f.out) && (!f.dir || dir === f.dir) && (!f.quad || quad === f.quad);
+      if (divMode) return !!(divKinds && divKinds.has(f.div));
+      return (!f.out || out === f.out) && (!f.dir || dir === f.dir) && (!quadMode || quad === f.quad);
     };
-    const matchSeg = (seg, i) => match(seg.outcome || 'pending', seg.direction || '', seg.quad || '', i);
+    const matchSeg = (seg, i) => match(seg.outcome || 'pending', seg.direction || '', seg.quad || '', i, _segDivKinds(seg));
 
     // 控件自身选中态
-    body.querySelectorAll('.bf-chip').forEach(b => b.classList.toggle('on', b.dataset.out === f.out));
+    body.querySelectorAll('.bf-chip').forEach(b => b.classList.toggle('on',
+      !!(b.dataset.out && b.dataset.out === f.out) || !!(b.dataset.div && b.dataset.div === f.div)));
     body.querySelectorAll('.burst-lg[data-filter-dir]').forEach(l => l.classList.toggle('on', l.dataset.filterDir === f.dir));
+    body.querySelectorAll('.burst-lg[data-filter-div]').forEach(l => l.classList.toggle('on', l.dataset.filterDiv === f.div));
     body.querySelectorAll('.bq-chip[data-quad]').forEach(b => b.classList.toggle('on', b.dataset.quad === f.quad));
-    // 象限区域/标签仅在按象限筛选时突出; 单条定位时保持中性, 不突出某一象限
+    // 象限区域/标签仅在按象限筛选时突出; 单条定位或背离筛选时保持中性, 不突出某一象限
     body.querySelectorAll('.quad-area[data-quad], .quad-qtxt[data-quad]').forEach(el => {
-      const on = !idxMode && f.quad === el.dataset.quad;
+      const on = quadMode && f.quad === el.dataset.quad;
       el.classList.toggle('on', on);
-      el.classList.toggle('dim', !idxMode && f.quad && !on);
+      el.classList.toggle('dim', quadMode && !on);
     });
 
     // 明细表行
     body.querySelectorAll('.burst-row').forEach(r => {
-      const ok = match(r.dataset.out, r.dataset.dir, r.dataset.quad, Number(r.dataset.i));
+      const ok = match(r.dataset.out, r.dataset.dir, r.dataset.quad, Number(r.dataset.i), _segDivKinds(segs[Number(r.dataset.i)]));
       r.classList.toggle('dim', active && !ok);
       r.classList.toggle('hl', active && ok);
     });
@@ -6865,28 +6914,43 @@ function renderBurst(d) {
     });
     // 柱图顶部三角标记与编号
     body.querySelectorAll('.burst-band').forEach(b => {
-      const ok = match(b.dataset.out, b.dataset.dir, b.dataset.quad, Number(b.dataset.i));
+      const i = Number(b.dataset.i);
+      const ok = match(b.dataset.out, b.dataset.dir, b.dataset.quad, i, _segDivKinds(segs[i]));
       b.classList.toggle('dim', active && !ok);
-      b.classList.toggle('hl', active && ok && idxMode);
+      b.classList.toggle('hl', active && ok && (idxMode || divMode));
       b.style.opacity = (active && !ok) ? '.12' : '';
       if (b.tagName.toLowerCase() === 'text') b.style.fontSize = (active && ok && idxMode) ? '12' : '';
     });
-    // 柱图柱体(由所在时段反查突变段)
+    // 柱图柱体(背离筛选按背离区间命中, 其余由所在时段反查突变段)
     body.querySelectorAll('.burst-bar').forEach((b, i) => {
       const seg = segs.find(sg => seriesTimeInSeg(d.series, i, sg));
-      const ok = !seg || matchSeg(seg, segs.indexOf(seg));
+      const ok = divMode ? _seriesDivKinds(i).has(f.div) : (!seg || matchSeg(seg, segs.indexOf(seg)));
       b.style.opacity = (active && !ok) ? '.15' : '';
+    });
+    // 柱图背离标记与下方背离卡片: 按顶/底背离 toggle, 其它筛选按背离区间内是否有命中段联动
+    const divRangeOk = r => {
+      if (!active) return true;
+      if (divMode) return r && r.kind === f.div;
+      return !!(r && segs.some((sg, i) => i >= Math.min(r.a, r.b) && i <= Math.max(r.a, r.b) && matchSeg(sg, i)));
+    };
+    body.querySelectorAll('.div-mark, .div-link, .div-mark-lbl, .div-item').forEach(el => {
+      const r = _divRanges[Number(el.dataset.di)];
+      const ok = divRangeOk(r);
+      el.classList.toggle('dim', active && !ok);
+      el.classList.toggle('hl', active && ok && (divMode || idxMode));
     });
   };
   const setBurstFilter = (kind, val) => {
     const f = state.burstFilter;
     const pick = (f[kind] === val) ? null : val;
-    f.out = f.dir = f.quad = f.idx = null;   // 四维度互斥, 避免叠加命中错乱
+    f.out = f.dir = f.quad = f.idx = f.div = null;   // 五维度互斥, 避免叠加命中错乱
     f[kind] = pick;
     applyBurstFilter();
   };
-  const clearBurstFilter = () => { state.burstFilter = { out: null, dir: null, quad: null, idx: null }; applyBurstFilter(); };
-  body.querySelectorAll('.bf-chip').forEach(b => b.addEventListener('click', () => setBurstFilter('out', b.dataset.out)));
+  const clearBurstFilter = () => { state.burstFilter = { out: null, dir: null, quad: null, idx: null, div: null }; applyBurstFilter(); };
+  body.querySelectorAll('.bf-chip[data-out]').forEach(b => b.addEventListener('click', () => setBurstFilter('out', b.dataset.out)));
+  body.querySelectorAll('.bf-chip[data-div], .burst-lg[data-filter-div], .div-mark[data-div], .div-item[data-div]').forEach(el =>
+    el.addEventListener('click', () => setBurstFilter('div', el.dataset.div)));
   body.querySelectorAll('.burst-lg[data-filter-dir]').forEach(l => l.addEventListener('click', () => setBurstFilter('dir', l.dataset.filterDir)));
   body.querySelectorAll('.bq-chip[data-quad], .quad-area[data-quad], .quad-qtxt[data-quad]').forEach(el =>
     el.addEventListener('click', () => setBurstFilter('quad', el.dataset.quad)));
@@ -7012,6 +7076,7 @@ function renderHistory(d) {
       <span>实体 <b>${q.body}</b></span>
       <span>MA20偏离 <b>${q.ma20dev > 0 ? '+' : ''}${q.ma20dev}%</b></span>
       <span>近5日 <b class="${(q.mom5 || 0) >= 0 ? 'up' : 'down'}">${q.mom5 > 0 ? '+' : ''}${q.mom5}%</b></span>
+      <span>20日 <b class="${(q.trend20 || 0) >= 0 ? 'up' : 'down'}">${q.trend20 > 0 ? '+' : ''}${q.trend20}%</b></span>
     </div>`;
 
   // 后续统计三列(1/2/3日)
@@ -7035,11 +7100,13 @@ function renderHistory(d) {
   const simRows = hyCtx.similar.map((s, i) => {
     const chgC = s.chg >= 0 ? 'up' : 'down';
     const cell = v => v == null ? '—' : `<span class="${v >= 0 ? 'up' : 'down'}">${v > 0 ? '+' : ''}${v}%</span>`;
+    const tShort = { up: '升', down: '降', flat: '震' }[s.trend] || '震';
     return `<div class="hy-row" data-hy-i="${i}" title="点击查看该相似日前后K线">
       <span class="hy-idx">${i + 1}</span>
       <span class="hy-date">${_hesc(s.date.slice(5))}</span>
       <span class="hy-sim">相似 ${s.similarity}</span>
       <span class="hy-pat">${_hesc(s.pattern)}</span>
+      <span class="hy-trend ${s.trend || 'flat'}" title="${_hesc(s.trend_cn || '')}">${tShort}</span>
       <span class="hy-dayc ${chgC}">${s.chg > 0 ? '+' : ''}${s.chg}%</span>
       <span class="hy-fw">${cell(s.r1)}</span>
       <span class="hy-fw">${cell(s.r2)}</span>
@@ -7049,13 +7116,13 @@ function renderHistory(d) {
 
   body.innerHTML = `
     <div class="hy-today">
-      <div class="hy-today-head"><span class="hy-pat-badge">${_hesc(q.pattern)}</span><span class="hy-today-label">${_hesc(todayLabel)}</span></div>
+      <div class="hy-today-head"><span class="hy-pat-badge">${_hesc(q.pattern)}</span><span class="hy-trend-badge ${q.trend || 'flat'}">${_hesc(q.trend_cn || '')}</span><span class="hy-today-label">${_hesc(todayLabel)}</span></div>
       ${featRow}
     </div>
     <div class="hy-fwd-grid">${fwdCard('后 1 日', d1)}${fwdCard('后 2 日', d2)}${fwdCard('后 3 日', d3)}</div>
-    <div class="hy-section-t">📖 相似日清单 <small>表内为相对相似日收盘的累计涨跌</small></div>
+    <div class="hy-section-t">📖 相似日清单 <small>形态+趋势均相近 · 趋势一致 ${d.trend_same ?? '—'}/${hyCtx.similar.length}</small></div>
     <div class="hy-table">
-      <div class="hy-th"><span>#</span><span>日期</span><span>相似度</span><span>形态</span><span>当日</span><span>+1日</span><span>+2日</span><span>+3日</span></div>
+      <div class="hy-th"><span>#</span><span>日期</span><span>相似度</span><span>形态</span><span>趋势</span><span>当日</span><span>+1日</span><span>+2日</span><span>+3日</span></div>
       ${simRows}
     </div>
     <div class="hy-cause"><b>历史成因</b>${_hesc(d.cause || '')}</div>

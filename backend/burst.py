@@ -787,6 +787,8 @@ def detect_divergence(bars: List[Dict], series: List[Dict], period: str = "daily
                 "kind_cn": "顶背离" if kind == "top" else "底背离",
                 "strong": bool(strong),
                 "level": "强衰竭" if strong else "背离",
+                "p1_i": i1,
+                "p2_i": i2,
                 "p1_time": series[i1]["time"],
                 "p2_time": series[i2]["time"],
                 "p1_price": round(p1, 2),

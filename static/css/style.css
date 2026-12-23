@@ -1321,7 +1321,7 @@ tr:hover td{background:rgba(56,189,248,.04)}
 .hy-section-t{font-size:11px;font-weight:700;color:var(--text1);margin:4px 2px 7px;display:flex;align-items:baseline;gap:8px}
 .hy-section-t small{font-size:9px;font-weight:400;color:var(--text3)}
 .hy-table{border:1px solid rgba(148,163,184,.12);border-radius:9px;overflow:hidden;margin-bottom:11px}
-.hy-th,.hy-row{display:grid;grid-template-columns:18px 50px 1.15fr 1.25fr 0.95fr 0.9fr 0.9fr 0.9fr;gap:3px;align-items:center;padding:6px 8px;font-size:9.5px}
+.hy-th,.hy-row{display:grid;grid-template-columns:16px 46px 1.1fr 1.15fr 0.55fr 0.9fr 0.88fr 0.88fr 0.88fr;gap:2px;align-items:center;padding:6px 7px;font-size:9.5px}
 .hy-th{color:var(--text3);background:rgba(15,23,42,.5);font-size:9px}
 .hy-th span:not(:nth-child(1)):not(:nth-child(2)){text-align:right}
 .hy-row{border-top:1px solid rgba(148,163,184,.08);cursor:pointer}
@@ -1331,6 +1331,12 @@ tr:hover td{background:rgba(56,189,248,.04)}
 .hy-date{font-family:var(--mono);color:#a78bfa;white-space:nowrap}
 .hy-sim{color:#7dd3fc;font-family:var(--mono);text-align:right;white-space:nowrap}
 .hy-pat{color:var(--text2);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hy-trend{text-align:right;font-size:9px;font-weight:700;white-space:nowrap}
+.hy-trend.up{color:var(--up)}.hy-trend.down{color:var(--down)}.hy-trend.flat{color:var(--text3)}
+.hy-trend-badge{font-size:9px;font-weight:700;padding:2px 7px;border-radius:5px;white-space:nowrap}
+.hy-trend-badge.up{color:#ffb3bd;background:rgba(255,91,110,.14);border:1px solid rgba(255,91,110,.35)}
+.hy-trend-badge.down{color:#8ef0c8;background:rgba(46,230,168,.12);border:1px solid rgba(46,230,168,.32)}
+.hy-trend-badge.flat{color:var(--text2);background:rgba(148,163,184,.1);border:1px solid rgba(148,163,184,.25)}
 .hy-dayc,.hy-fw{font-family:var(--mono);text-align:right;white-space:nowrap}
 .hy-row .hy-sim::after{content:' ⤢';font-size:8px;color:var(--text3);opacity:0;transition:opacity .15s}
 .hy-row:hover .hy-sim::after{opacity:.8}
@@ -2968,3 +2974,15 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
   font-size:8.8px;line-height:1.5;color:var(--text3);margin-top:5px;padding:4px 7px;
   background:rgba(7,11,20,.35);border:1px solid rgba(148,163,184,.1);border-radius:7px}
 .burst-pos-note::-webkit-scrollbar{display:none}
+/* 顶/底背离柱状图 toggle 与联动 */
+.bf-sep{width:1px;height:13px;background:rgba(148,163,184,.22);margin:0 2px}
+.bf-chip.bf-div-top{color:#ffb37a}.bf-chip.bf-div-bottom{color:#7dd3fc}
+.bf-chip.bf-div-top.on{background:rgba(255,179,122,.18);border-color:rgba(255,179,122,.5);color:#ffd8ba}
+.bf-chip.bf-div-bottom.on{background:rgba(125,211,252,.18);border-color:rgba(125,211,252,.5);color:#d7f1ff}
+.burst-lg[data-filter-div]{cursor:pointer}
+.burst-lg[data-filter-div].on{background:rgba(56,189,248,.14);border-radius:4px;padding:0 3px}
+.div-mark{cursor:pointer}
+.div-mark.hl{stroke:#fff;stroke-width:1.4;filter:brightness(1.25)}
+.div-mark.dim,.div-link.dim,.div-mark-lbl.dim,.div-item.dim{opacity:.14}
+.div-item{cursor:pointer;transition:opacity .15s,background .15s}
+.div-item.hl{background:rgba(251,191,36,.1);border-color:rgba(251,191,36,.45);box-shadow:0 0 0 1px rgba(251,191,36,.18) inset}
