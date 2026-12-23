@@ -1,0 +1,11 @@
+# 期货分析系统 Python 依赖（Python 3.10+）
+fastapi>=0.110
+uvicorn>=0.27
+pydantic>=2.0
+python-multipart>=0.0.9
+akshare>=1.16
+pandas>=2.0
+numpy>=1.26
+requests>=2.31
+# 可选：服务端 OCR 识别成交截图（backend/ocr.py 懒加载，未装则仅该功能不可用）
+# rapidocr-onnxruntime>=1.3

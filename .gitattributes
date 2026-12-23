@@ -1,0 +1,21 @@
+# 统一换行与二进制判定，避免跨平台协作产生无意义 diff
+* text=auto eol=lf
+*.py text eol=lf
+*.js text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.sh text eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.svg text eol=lf
+*.apk binary
+*.zip binary
+*.gz binary
+*.wasm binary
+*.keystore binary
+*.traineddata.gz binary

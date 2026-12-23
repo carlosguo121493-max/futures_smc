@@ -8,6 +8,8 @@ SDK="${ANDROID_SDK_ROOT:-/root/android-sdk}"
 BT="$SDK/build-tools/34.0.0"
 PLAT="$SDK/platforms/android-34/android.jar"
 OUT="FuturesPlanner.apk"
+# 签名密钥只保存在本地, 不入库; 密码可用环境变量 FUTURES_KS_PASS 覆盖
+KS_PASS="${FUTURES_KS_PASS:-futures123}"
 
 rm -rf build
 mkdir -p build/gen build/classes build/dex
@@ -40,13 +42,13 @@ fi
 if [ ! -f build/futures.keystore ]; then
   keytool -genkeypair -keystore build/futures.keystore -alias futures \
     -keyalg RSA -keysize 2048 -validity 10000 \
-    -storepass futures123 -keypass futures123 \
+    -storepass "$KS_PASS" -keypass "$KS_PASS" \
     -dname "CN=Futures Planner,O=Futures,C=CN"
 fi
 # 导出到仓库根目录, 供下次打包复用, 保证签名证书不变
 cp -f build/futures.keystore futures.keystore
 "$BT/apksigner" sign --ks build/futures.keystore --ks-key-alias futures \
-  --ks-pass pass:futures123 --key-pass pass:futures123 \
+  --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
   --out "$OUT" build/app-aligned.apk
 
 "$BT/apksigner" verify "$OUT"
