@@ -3015,8 +3015,12 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
 .gate-verdict.flat{color:#cbd5e1;background:rgba(148,163,184,.12);border-color:rgba(148,163,184,.35)}
 .gate-sub{font-size:9.5px;color:var(--text3);margin-left:auto}
 .gate-body{padding:11px 14px 12px}
+.gate-card.foldable>.gate-head{cursor:pointer;user-select:none;position:relative;padding-right:32px}
+.gate-card.foldable>.gate-head .fold-caret{position:absolute;right:9px;top:10px;margin:0}
+.gate-card.foldable.collapsed>.gate-head{border-bottom-color:transparent}
+.gate-card.foldable.collapsed>.gate-head .fold-caret{transform:rotate(-90deg)}
+.gate-card.foldable.collapsed>.gate-body{display:none}
 .gate-final{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:9px}
-.gate-final-cap{font-size:9.5px;color:var(--text3);border:1px solid rgba(148,163,184,.25);border-radius:5px;padding:2px 7px}
 .gate-final-val{font-size:17px;font-weight:800;letter-spacing:.5px;line-height:1.25}
 .gate-final-val.up{color:#ff9ba7}.gate-final-val.down{color:#7ee6c0}.gate-final-val.warn{color:#fbbf24}.gate-final-val.flat{color:#cbd5e1}
 .gate-final-note{font-size:9.5px;color:var(--text3);line-height:1.5}

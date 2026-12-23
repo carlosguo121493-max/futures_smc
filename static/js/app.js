@@ -1565,7 +1565,6 @@ function renderGate(pendingText) {
 
   body.innerHTML = `
     <div class="gate-final">
-      <span class="gate-final-cap">唯一结论</span>
       <b class="gate-final-val ${vcls}">${_hesc(pendingText || verdict)}</b>
       ${note ? `<span class="gate-final-note">${_hesc(note)}</span>` : ''}
     </div>
@@ -1585,6 +1584,7 @@ function initCardFolds() {
     '#marketTempCard',                 // 交易复盘 · 市场温度(大盘情况)
     '#marketOverview',                 // 市场扫描 · 大盘概览
     '#watchCard', '#insightCard',      // 市场扫描 · 临界观察 / 品种洞察
+    '#gateCard',                       // 走势分析 · 总闸(唯一结论), 默认折叠
   ];
   const cards = Array.from(document.querySelectorAll(selectors.join(',')));
   const state = getFoldState();
@@ -1595,6 +1595,9 @@ function initCardFolds() {
     if (card.id === 'marketOverview') {
       head = card.querySelector(':scope > .mo-head');
       bodies = [card.querySelector(':scope > .mo-grid'), card.querySelector(':scope > .macro-sim')].filter(Boolean);
+    } else if (card.id === 'gateCard') {
+      head = card.querySelector(':scope > .gate-head');
+      bodies = [card.querySelector(':scope > .gate-body')].filter(Boolean);
     } else if (card.classList.contains('signals-card')) {
       bodies = [card.querySelector(':scope > .signals-table-wrap')].filter(Boolean);
     } else {
