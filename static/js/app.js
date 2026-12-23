@@ -334,6 +334,9 @@ async function runAnalysis() {
   const btn = $('analyzeBtn');
   btn.disabled = true;
   btn.textContent = '分析中...';
+  // 重算前清空总闸旧投票, 避免沿用上一批结论
+  state.gateVotes = {};
+  renderGate('分析中…');
   try {
     // 蓄势度与主动分析并行请求(基于日线, 不阻塞主流程)
     const [res, rRes] = await Promise.all([
@@ -1460,11 +1463,116 @@ function setBtnLoading(btn, on) {
 
 // 设置卡片头部状态徽章: tone ∈ up(红/多/强) down(绿/空/弱) warn(黄/警示) info(蓝/信息) flat(灰/中性)
 function setChip(id, text, tone) {
+  // 总闸: 采集 12 个模块的方向投票(chip 状态)
+  const gm = typeof GATE_CHIPS !== 'undefined' ? GATE_CHIPS[id] : null;
+  if (gm) {
+    state.gateVotes = state.gateVotes || {};
+    state.gateVotes[gm] = { text: text || '', tone: tone || 'flat' };
+    if (typeof scheduleGateRender === 'function') scheduleGateRender();
+  }
   const el = $(id);
   if (!el) return;
   if (!text) { el.textContent = ''; el.className = 'hd-chip'; return; }
   el.textContent = text;
   el.className = 'hd-chip ' + (['up','down','warn','info','flat'].indexOf(tone) >= 0 ? tone : 'flat');
+}
+
+// ==================== 总闸: 12 模块方向 → 唯一结论 + 参与模块 + 冲突项 ====================
+// chip id -> 模块 key; 顺序即展示顺序
+var GATE_CHIPS = {
+  smcChip: 'smc', chanChip: 'chan', macroChip: 'macro', gapChip: 'gap',
+  burstChip: 'burst', resonanceChip: 'resonance', intradayChip: 'intraday', historyChip: 'history',
+  sessionChip: 'session', readinessChip: 'readiness', fundChip: 'fund', optChip: 'opt',
+};
+const GATE_MODULES = [
+  ['smc', 'SMC 结构'], ['chan', '缠论结构'], ['macro', '宏观基本面'], ['gap', '缝隙动能'],
+  ['burst', '交易突变'], ['resonance', '多周期共振'], ['intraday', '今日走势复盘'], ['history', '历史相似走势'],
+  ['session', '时段规律'], ['readiness', '蓄势观察'], ['fund', '品种基本面'], ['opt', '期权定价'],
+];
+const GATE_DIR_TAG = { up: '偏多', down: '偏空', flat: '中性', unclear: '方向不清', na: '未加载' };
+// 方向判定: 蓄势观察(只描状态不判方向) 与 期权定价(IV 贵/便宜非价格方向) 恒为「方向不清」
+const _gateDirOf = (key, tone, text) => {
+  if (!text) return 'na';
+  if (key === 'readiness' || key === 'opt') return 'unclear';
+  if (tone === 'up') return 'up';
+  if (tone === 'down') return 'down';
+  if (tone === 'warn') return 'unclear';
+  return 'flat';
+};
+let __gateRaf = 0;
+function scheduleGateRender() {
+  if (__gateRaf) return;
+  __gateRaf = requestAnimationFrame(() => { __gateRaf = 0; renderGate(); });
+}
+function renderGate(pendingText) {
+  const body = $('gateBody'), vd = $('gateVerdict'), sub = $('gateSub');
+  if (!body) return;
+  const votes = state.gateVotes || {};
+  const mods = GATE_MODULES.map(([key, name]) => {
+    const v = votes[key] || {};
+    return { key, name, text: v.text || '', tone: v.tone || 'flat', dir: _gateDirOf(key, v.tone || 'flat', v.text || '') };
+  });
+  const loaded = mods.filter(m => m.dir !== 'na');
+  const ups = loaded.filter(m => m.dir === 'up');
+  const downs = loaded.filter(m => m.dir === 'down');
+  const flats = loaded.filter(m => m.dir === 'flat');
+  const unclears = loaded.filter(m => m.dir === 'unclear');
+  const names = arr => arr.map(m => m.name).join('、');
+
+  // ① 唯一结论(总闸规则): 多空对撞→观望; 单边≥2且方向不清少→偏多/偏空; 方向不清过多→降级
+  let verdict = pendingText || '等待分析', vcls = 'flat', note = '';
+  if (!pendingText) {
+    if (!loaded.length) { verdict = '等待分析'; }
+    else if (ups.length && downs.length) { verdict = '观望 · 多空冲突'; vcls = 'warn'; note = '明确偏多与偏空同时存在，先不站队，等方向收敛'; }
+    else if (ups.length && !downs.length) {
+      if (ups.length >= 2 && unclears.length <= 1) { verdict = '偏多 · 等回调做多'; vcls = 'up'; }
+      else if (ups.length >= 2) { verdict = '偏多 · 轻仓/等确认'; vcls = 'up'; note = `仍有 ${unclears.length} 个模块方向不清，仓位与入场需等确认`; }
+      else { verdict = '谨慎偏多 · 等确认'; vcls = 'up'; note = '仅 1 个模块明确偏多，证据链偏薄'; }
+    } else if (downs.length && !ups.length) {
+      if (downs.length >= 2 && unclears.length <= 1) { verdict = '偏空 · 等反弹做空'; vcls = 'down'; }
+      else if (downs.length >= 2) { verdict = '偏空 · 轻仓/等确认'; vcls = 'down'; note = `仍有 ${unclears.length} 个模块方向不清，仓位与入场需等确认`; }
+      else { verdict = '谨慎偏空 · 等确认'; vcls = 'down'; note = '仅 1 个模块明确偏空，证据链偏薄'; }
+    } else { verdict = '观望 · 方向不清'; vcls = 'flat'; note = '没有模块给出明确方向'; }
+  }
+  if (vd) { vd.textContent = verdict; vd.className = 'gate-verdict ' + vcls; }
+  if (sub) sub.textContent = pendingText ? '' : (loaded.length ? `已加载 ${loaded.length}/${mods.length} · 多 ${ups.length} / 空 ${downs.length} / 中性 ${flats.length} / 不清 ${unclears.length}` : '');
+
+  // ② 12 模块方向列表
+  const modHtml = mods.map(m => {
+    const tag = GATE_DIR_TAG[m.dir];
+    const tip = m.text ? `${m.name}：${m.text}` : `${m.name}：暂无数据`;
+    return `<span class="gate-mod ${m.dir}" title="${_hesc(tip)}"><b>${_hesc(m.name)}</b><em>${tag}</em></span>`;
+  }).join('');
+
+  // ③ 冲突项(显式列出, 如“时段规律偏多 vs 期权定价方向不清 → 冲突, 降级为观望”)
+  const conflicts = [];
+  const watching = verdict.indexOf('观望') === 0;
+  if (ups.length && downs.length) {
+    conflicts.push({ txt: `偏多（${names(ups)}） vs 偏空（${names(downs)}） → 冲突，降级为观望`, warn: true });
+  }
+  if ((ups.length || downs.length) && unclears.length) {
+    const dirArr = ups.length ? ups : downs;
+    const dirWord = ups.length ? '偏多' : '偏空';
+    const tail = watching ? '冲突，降级为观望' : '冲突项，已计入降级（等确认/轻仓）';
+    conflicts.push({ txt: `${names(dirArr)} ${dirWord} vs ${names(unclears)} 方向不清 → ${tail}`, warn: true });
+  }
+  const flatsTxt = flats.length ? `（中性 ${flats.length} 项：${names(flats)}）` : '';
+  if (!conflicts.length && loaded.length) {
+    if (ups.length) conflicts.push({ txt: `✓ 无反向冲突：${loaded.length} 个模块已加载，明确偏多 ${ups.length} / 偏空 0 / 中性 ${flats.length} / 不清 ${unclears.length}${flatsTxt}`, warn: false });
+    else if (downs.length) conflicts.push({ txt: `✓ 无反向冲突：${loaded.length} 个模块已加载，明确偏空 ${downs.length} / 偏多 0 / 中性 ${flats.length} / 不清 ${unclears.length}${flatsTxt}`, warn: false });
+    else conflicts.push({ txt: `⚠ 无明确方向：中性 ${flats.length} · 方向不清 ${unclears.length} → 观望`, warn: true });
+  }
+
+  body.innerHTML = `
+    <div class="gate-final">
+      <span class="gate-final-cap">唯一结论</span>
+      <b class="gate-final-val ${vcls}">${_hesc(pendingText || verdict)}</b>
+      ${note ? `<span class="gate-final-note">${_hesc(note)}</span>` : ''}
+    </div>
+    <div class="gate-section-t">参与判决的模块及方向 <small>共 ${mods.length} 个 · 点/悬停看原始结论</small></div>
+    <div class="gate-mods">${modHtml}</div>
+    ${conflicts.length ? `<div class="gate-section-t">冲突项 <small>显式列出，不藏分歧</small></div>
+      <div class="gate-conflicts">${conflicts.map(c => `<div class="gate-conflict ${c.warn ? 'warn' : 'ok'}">${_hesc(c.txt)}</div>`).join('')}</div>` : ''}`;
 }
 
 function initCardFolds() {
@@ -6379,7 +6487,7 @@ async function loadBurstMulti(symbol, name, limit) {
   if (!box) return;
   const myReq = ++__burstMultiReq;
   const sub = $('resonanceSub'); if (sub) sub.textContent = '对齐中…';
-  const chip = $('resonanceChip'); if (chip) chip.textContent = '';
+  setChip('resonanceChip', '', 'flat');
   box.innerHTML = '<div class="burst-sub-loading">正在对齐 5/15/30/60分钟 + 日线…</div>';
   try {
     const q = `symbol=${encodeURIComponent(symbol)}&name=${encodeURIComponent(name || '')}&limit=${limit || 240}`;
@@ -6398,9 +6506,9 @@ async function loadBurstMulti(symbol, name, limit) {
 function renderBurstMulti(d) {
   const box = $('resonanceBody');
   if (!box) return;
-  const sub = $('resonanceSub'), chip = $('resonanceChip');
+  const sub = $('resonanceSub');
   if (!d || !d.available) {
-    if (sub) sub.textContent = ''; if (chip) chip.textContent = '';
+    if (sub) sub.textContent = ''; setChip('resonanceChip', '', 'flat');
     box.innerHTML = `<div class="burst-sub-loading">${(d && d.reason) || '暂无多周期数据'}</div>`;
     return;
   }
@@ -6430,10 +6538,7 @@ function renderBurstMulti(d) {
       <div class="bm-state-main"><span class="bm-state-cap">当前形态</span><span class="bm-state-label">${_hesc(st.label)}</span></div>
       <div class="bm-lights">${forms}</div>
     </div>`;
-    if (chip) {
-      const tone = st.tone || 'flat';
-      chip.textContent = st.label; chip.className = 'hd-chip ' + tone;
-    }
+    setChip('resonanceChip', st.label || '', st.tone || 'flat');
   }
   const hasTodayOnly = (d.clusters || []).some(c => c.today_only);
   const rows = (d.clusters || []).slice(0, 6).map(c => {

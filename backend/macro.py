@@ -49,14 +49,15 @@ _INV_ALIAS = {
 _cache: Dict[str, tuple] = {}
 _lock = threading.Lock()
 
-def _cached(key: str, ttl: int, fn):
+def _cached(key: str, ttl: int, fn, accept=None):
     now = time.time()
     with _lock:
         if key in _cache and now - _cache[key][0] < ttl:
             return _cache[key][1]
     value = fn()
-    with _lock:
-        _cache[key] = (now, value)
+    if accept is None or accept(value):
+        with _lock:
+            _cache[key] = (time.time(), value)
     return value
 
 
@@ -1144,7 +1145,8 @@ def scan_market(min_adx: float = 0, limit: int = 30) -> Dict:
             "top_signals": [r for r in trending[:12]],
             "scan_time": time.strftime("%Y-%m-%d %H:%M:%S"),
         }
-    return _cached(f"scan:{min_adx}", 600, fetch)
+    # 空扫描结果(品种列表为空等上游偶发失败)不缓存, 下次请求自动重试
+    return _cached(f"scan:{min_adx}", 600, fetch, accept=lambda v: bool(v and v.get("total_scanned")))
 
 
 # ============ 大盘概览 ============

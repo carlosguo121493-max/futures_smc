@@ -52,8 +52,10 @@ def session_label(now: Optional[datetime] = None) -> str:
     return f"{m.strftime('%m-%d %H:%M')} 收盘"
 
 
-def day_cached(key: str, fn: Callable[[], Any], *, force: bool = False) -> Any:
-    """同一收盘时段内复用结果; force=True 跳过缓存立即重算。"""
+def day_cached(key: str, fn: Callable[[], Any], *, force: bool = False,
+               accept: Optional[Callable[[Any], bool]] = None) -> Any:
+    """同一收盘时段内复用结果; force=True 跳过缓存立即重算。
+    accept: 结果是否可写入缓存(如扫描空结果不缓存, 避免上游/品种列表偶发失败被锁一整个时段)。"""
     bucket = session_bucket()
     with _GUARD:
         hit = _DAY.get(key)
@@ -66,8 +68,9 @@ def day_cached(key: str, fn: Callable[[], Any], *, force: bool = False) -> Any:
             if hit and hit[0] == bucket and not force:
                 return hit[1]
         value = fn()
-        with _GUARD:
-            _DAY[key] = (bucket, value)
+        if accept is None or accept(value):
+            with _GUARD:
+                _DAY[key] = (bucket, value)
         return value
 
 

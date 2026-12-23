@@ -37,18 +37,33 @@ ALIASES = {
 }
 
 # ---------------- 缓存 ----------------
+# key -> (写入时间, 有效期秒, 值)
 _cache: Dict[str, tuple] = {}
 _lock = threading.Lock()
 
-def _cached(key: str, ttl: int, fn):
+def _cached(key: str, ttl: int, fn, retries: int = 0):
     now = time.time()
     with _lock:
-        if key in _cache and now - _cache[key][0] < ttl:
-            return _cache[key][1]
+        hit = _cache.get(key)
+        if hit and hit[2] is not None and now - hit[0] < hit[1]:
+            return hit[2]
     value = fn()
+    tries = 0
+    while (value is None or value == [] or value == {}) and tries < retries:
+        tries += 1
+        time.sleep(0.35)
+        value = fn()
     with _lock:
-        _cache[key] = (now, value)
-    return value
+        if value is not None and value != [] and value != {}:
+            _cache[key] = (time.time(), ttl, value)
+            return value
+        # 失败/空结果不覆盖已有旧值; 无旧值时只做 15 秒短缓存, 避免把空列表锁死一整个 TTL
+        old = _cache.get(key)
+        if old and old[2] not in (None, [], {}):
+            _cache[key] = (time.time(), min(30, ttl), old[2])
+            return old[2]
+        _cache[key] = (time.time(), min(15, ttl), value if value is not None else [])
+        return value if value is not None else []
 
 
 # ---------------- 品种列表 ----------------
@@ -81,7 +96,7 @@ def list_varieties() -> List[Dict]:
         except Exception as e:
             print("list_varieties error:", e)
             return []
-    return _cached("varieties", 3600, fetch)
+    return _cached("varieties", 3600, fetch, retries=2)
 
 
 # ---------------- 具体月份合约 ----------------

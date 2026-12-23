@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>期货 SMC + 缠论分析与复盘系统</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/style.css?v=20261223p">
+<link rel="stylesheet" href="/static/css/style.css?v=20261223q">
 </head>
 <body>
 <div class="scanline"></div>
@@ -86,6 +86,17 @@
   <section class="content">
     <div class="quote-bar" id="quoteBar">
       <div class="quote-placeholder">选择品种与合约后点击「开始分析」</div>
+    </div>
+    <div class="gate-card" id="gateCard">
+      <div class="gate-head">
+        <span class="gate-ico">🧭</span>
+        <span class="gate-title">总闸 · 唯一结论</span>
+        <span class="gate-verdict flat" id="gateVerdict">等待分析</span>
+        <span class="gate-sub" id="gateSub"></span>
+      </div>
+      <div class="gate-body" id="gateBody">
+        <div class="empty-hint">分析后汇总下方 12 个模块方向：输出了一个唯一结论、参与判决的模块方向、以及冲突项</div>
+      </div>
     </div>
     <div class="chart-card">
       <div class="chart-toolbar">
@@ -630,7 +641,7 @@
 </div>
 
 <script src="/static/js/lightweight-charts.min.js"></script>
-<script src="/static/js/app.js?v=20261223p"></script>
+<script src="/static/js/app.js?v=20261223q"></script>
 <script>
 // App 环境标记: 启用底部导航 + 精简顶栏
 (function () {

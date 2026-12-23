@@ -19,9 +19,9 @@ STATIC_DIR = os.path.join(BASE_DIR, "static")
 app = FastAPI(title="期货 SMC + 缠论分析与复盘系统", version="1.0")
 
 
-def _panel(key: str, fn, refresh: bool = False):
+def _panel(key: str, fn, refresh: bool = False, accept=None):
     """面板级日缓存: 同一收盘时段内直接复用, 刷新参数可强制重算。"""
-    value = daycache.day_cached(key, fn, force=refresh)
+    value = daycache.day_cached(key, fn, force=refresh, accept=accept)
     if isinstance(value, dict):
         value = dict(value)
         value["cache_info"] = daycache.info(key)
@@ -297,7 +297,9 @@ def api_external(symbol: str, name: str = "", refresh: bool = False):
 
 @app.get("/api/scan")
 def api_scan(min_adx: float = 0, limit: int = 30, refresh: bool = False):
-    return _panel(f"scan:{min_adx}:{limit}", lambda: macro.scan_market(min_adx, limit), refresh)
+    # 扫描结果为空(通常上游品种列表偶发失败)时不写入日缓存, 允许下次重试而不是锁死整个收盘时段
+    return _panel(f"scan:{min_adx}:{limit}", lambda: macro.scan_market(min_adx, limit), refresh,
+                  accept=lambda v: bool(v and v.get("total_scanned")))
 
 
 @app.get("/api/market-overview")
