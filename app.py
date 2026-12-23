@@ -85,19 +85,39 @@ class EntryCheckRequest(BaseModel):
 
 
 # ---------------- 数据接口 ----------------
+MARKET_VARIETY = {
+    "symbol": "MARKET", "name": "大盘", "exchange": "指数",
+    "continuous": "MARKET", "is_index": True,
+    "search": "大盘|大盘指数|商品大盘|商品指数|中证商品期货指数|MARKET|CCI|指数",
+}
+
+
+def _is_market(symbol: str) -> bool:
+    return (symbol or "").strip().upper() == "MARKET"
+
+
 @app.get("/api/varieties")
 def api_varieties():
-    return {"varieties": data.list_varieties()}
+    # 虚拟品种「大盘」置顶: 选中后走与品种相同的走势分析/SMC/缠论流程
+    return {"varieties": [MARKET_VARIETY] + data.list_varieties()}
 
 
 @app.get("/api/contracts")
 def api_contracts(symbol: str, name: str = ""):
+    if _is_market(symbol):
+        bars = data.get_market_index_bars(5)
+        return {"contracts": [{"symbol": "MARKET", "name": "大盘", "price": bars[-1]["close"] if bars else 0}]}
     return {"contracts": data.list_contracts(symbol, name)}
 
 
 @app.get("/api/bars")
 def api_bars(symbol: str, period: str = "daily", limit: int = 240):
-    bars = data.get_bars(symbol, period, limit)
+    if _is_market(symbol):
+        if period not in ("daily", "日线", "d"):
+            raise HTTPException(400, "大盘指数仅支持日线分析")
+        bars = data.get_market_index_bars(limit)
+    else:
+        bars = data.get_bars(symbol, period, limit)
     if not bars:
         raise HTTPException(404, "未获取到该合约的K线数据, 请检查代码是否正确")
     return {"symbol": symbol, "period": period, "bars": bars, "count": len(bars)}
@@ -105,24 +125,39 @@ def api_bars(symbol: str, period: str = "daily", limit: int = 240):
 
 @app.get("/api/quote")
 def api_quote(symbol: str):
+    if _is_market(symbol):
+        bars = data.get_market_index_bars(5)
+        if not bars:
+            return {}
+        last, prev = bars[-1], (bars[-2] if len(bars) > 1 else bars[-1])
+        chg = last["close"] - prev["close"]
+        return {"symbol": "MARKET", "time": last["time"], "price": last["close"],
+                "open": last["open"], "high": last["high"], "low": last["low"],
+                "change": round(chg, 4), "pct": round(chg / prev["close"] * 100 if prev["close"] else 0, 2)}
     return data.get_quote(symbol)
 
 
 # ---------------- 缝隙动能(休市变盘 / 开盘诱骗) ----------------
 @app.get("/api/gap")
 def api_gap(symbol: str, name: str = ""):
+    if _is_market(symbol):
+        return {"available": False, "reason": "大盘指数仅支持日线趋势分析，不适用分钟级缝隙动能"}
     return gap.analyze_gap_energy(symbol, name)
 
 
 # ---------------- 交易突变时段(量/价/仓异常放大) ----------------
 @app.get("/api/burst")
 def api_burst(symbol: str, name: str = "", period: str = "daily", limit: int = 240):
+    if _is_market(symbol):
+        return {"available": False, "reason": "大盘指数无成交量/持仓，不参与交易突变识别"}
     return burst.analyze_burst(symbol, name, period, limit)
 
 
 @app.get("/api/burst-multi")
 def api_burst_multi(symbol: str, name: str = "", limit: int = 240):
     """多周期共振: 5/15/30/60分钟+日线 同一时间段同时出现突变 -> 共振等级。按日缓存。"""
+    if _is_market(symbol):
+        return {"available": False, "reason": "大盘指数仅日线，无分钟级多周期共振"}
     return _panel(f"burstmulti:{symbol}:{limit}",
                   lambda: burst.analyze_burst_multi(symbol, name, limit))
 
@@ -138,6 +173,8 @@ def api_plan_eval(symbol: str, name: str = "", direction: str = "long", slots: s
 @app.get("/api/session-rhythm")
 def api_session_rhythm(symbol: str, name: str = "", period: str = "5", days: int = 7):
     """7日时段规律(异变/盘整高发窗口) + 异变后POC回归/反向吞没概率。按日缓存。"""
+    if _is_market(symbol):
+        return {"available": False, "reason": "大盘指数仅支持日线，不适用分钟级时段规律"}
     return _panel(f"session:{symbol}:{period}:{days}",
                   lambda: session.analyze_session(symbol, name, period, days))
 
@@ -162,6 +199,11 @@ def api_session_trend_summary(symbol: str, name: str = "", period: str = "5", da
 @app.get("/api/readiness")
 def api_readiness(symbol: str, limit: int = 240, with_options: bool = True, refresh: bool = False):
     """统一用该合约的日线计算蓄势结构, 保证触发价与K线价格体系一致。"""
+    if _is_market(symbol):
+        return {"symbol": symbol, "readiness": {
+            "available": False, "score": 0, "state": "none", "state_cn": "不适用",
+            "reason": "大盘指数仅做日线趋势分析，不参与蓄势/期权评估", "sub": {}, "source_period": "daily",
+            "options": {"available": False, "has_option": False, "reason": "指数无场内期权"}}}
     def build():
         bars = data.get_bars(symbol, "daily", max(240, limit))
         opt = None
@@ -202,7 +244,12 @@ def api_options_history(symbol: str, days: int = 30):
 # ---------------- 分析接口 ----------------
 @app.post("/api/analyze")
 def api_analyze(req: AnalyzeRequest):
-    bars = data.get_bars(req.symbol, req.period, req.limit)
+    if _is_market(req.symbol):
+        if req.period not in ("daily", "日线", "d"):
+            raise HTTPException(400, "大盘指数仅支持日线分析")
+        bars = data.get_market_index_bars(req.limit)
+    else:
+        bars = data.get_bars(req.symbol, req.period, req.limit)
     if not bars:
         raise HTTPException(404, "未获取到K线数据")
     result = {"symbol": req.symbol, "period": req.period, "bars": bars, "count": len(bars)}
@@ -240,6 +287,8 @@ def api_entry_check(req: EntryCheckRequest):
 # ---------------- 宏观分析接口 ----------------
 @app.get("/api/macro")
 def api_macro(symbol: str, name: str = "", refresh: bool = False):
+    if _is_market(symbol):
+        return {"available": False, "reason": "大盘指数无持仓/库存等品种基本面数据"}
     return _panel(f"macro:{symbol}:{name}", lambda: macro.analyze_macro(symbol, name), refresh)
 
 
@@ -249,6 +298,8 @@ _HISTORY_CACHE: Dict[str, tuple] = {}
 @app.get("/api/history-analog")
 def api_history_analog(symbol: str, name: str = "", refresh: bool = False):
     import time as _time
+    if _is_market(symbol):
+        return {"available": False, "reason": "大盘指数暂不参与历史相似走势统计", "symbol": "MARKET", "name": name}
     key = symbol.upper()
     now = _time.time()
     hit = _HISTORY_CACHE.get(key)
@@ -265,6 +316,8 @@ _INTRADAY_CACHE: Dict[str, tuple] = {}
 @app.get("/api/intraday-review")
 def api_intraday_review(symbol: str, name: str = "", refresh: bool = False):
     import time as _time
+    if _is_market(symbol):
+        return {"available": False, "reason": "大盘指数仅支持日线，不适用当日分时复盘", "symbol": "MARKET", "name": name}
     key = symbol.upper()
     now = _time.time()
     hit = _INTRADAY_CACHE.get(key)
@@ -396,6 +449,8 @@ def api_signal_stats(refresh: bool = True, limit: int = 30):
 @app.get("/api/fundamentals")
 def api_fundamentals(symbol: str, name: str = "", exchange: str = "", sector: str = "",
                      contract: str = "", refresh: bool = False):
+    if _is_market(symbol):
+        return {"available": False, "reason": "大盘指数无库存/现货/仓单等品种基本面"}
     sec = sector or recommend._sector(symbol)
     return _panel(f"fundamentals:{symbol}:{exchange}:{sec}:{contract}",
                   lambda: fundamentals.analyze_fundamentals(

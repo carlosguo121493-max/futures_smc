@@ -4,6 +4,7 @@
 带内存缓存, 避免对上游接口的重复请求。
 """
 from __future__ import annotations
+import math
 import time
 import json
 import os
@@ -273,6 +274,40 @@ def get_bars(symbol: str, period: str = "daily", limit: int = 240) -> List[Dict]
             print("get_bars error", sym, p, e)
             return []
     return _cached(key, 120, fetch)
+
+
+MARKET_SYMBOL = "MARKET"
+
+
+def get_market_index_bars(limit: int = 240) -> List[Dict]:
+    """大盘指数(中证商品期货指数)日K: 供「走势分析」用同一套 SMC/缠论方法分析大盘。
+    仅日线; 无成交量/持仓, 量仓类模块不适用。"""
+    def fetch():
+        if ak is None:
+            return []
+        try:
+            df = ak.futures_index_ccidx(symbol="中证商品期货指数")
+            if df is None or df.empty:
+                return []
+            df = df.sort_values("日期")
+            bars = []
+            for _, r in df.iterrows():
+                try:
+                    t = str(r["日期"])[:10]
+                    o = float(r["openingPrice"]); h = float(r["highPrice"])
+                    l = float(r["lowPrice"]); c = float(r["收盘点位"])
+                except (ValueError, TypeError, KeyError):
+                    continue
+                if not all(math.isfinite(x) for x in (o, h, l, c)) or c <= 0 or h < l:
+                    continue
+                bars.append({"time": t, "open": o, "high": h, "low": l, "close": c,
+                             "volume": 0.0, "hold": 0.0})
+            return bars
+        except Exception as e:
+            print("get_market_index_bars error:", e)
+            return []
+    all_bars = _cached("bars:MARKET:daily", 1800, fetch)
+    return all_bars[-limit:] if len(all_bars) > limit else list(all_bars)
 
 
 def get_quote(symbol: str) -> Dict:

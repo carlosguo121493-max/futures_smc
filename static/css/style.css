@@ -232,6 +232,8 @@ body::after{
   cursor:pointer;font-size:12px;transition:.18s;
 }
 .period-group button:hover{border-color:var(--neon-cyan)}
+.period-group button:disabled{opacity:.32;cursor:not-allowed;border-color:var(--border)}
+.period-group button:disabled:hover{border-color:var(--border)}
 .period-group button.active{
   background:linear-gradient(135deg,rgba(79,70,229,.5),rgba(56,189,248,.3));
   border-color:var(--neon-cyan);color:#fff;box-shadow:var(--glow-cyan);

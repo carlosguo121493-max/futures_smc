@@ -239,11 +239,27 @@ async function selectVariety(symbol, name) {
   state.entryData = null;
   $('selectedVarietyName').textContent = name;
   saveRecentVariety(symbol, name);
+  syncPeriodForMarket(symbol === 'MARKET');
   persistAnalysisPrefs();
   closeVarietyDropdown(); // 选中后收起候选
   renderVarieties(state.varieties); // 刷新高亮
   renderRecentVarieties(); // 刷新最近使用高亮
   $('contractList').innerHTML = '<div class="loading">加载合约...</div>';
+  // 大盘指数: 单一条目, 不带月份合约
+  if (symbol === 'MARKET') {
+    try {
+      const res = await fetch(`/api/contracts?symbol=MARKET&name=${encodeURIComponent(name)}`);
+      const data = await res.json();
+      const list = data.contracts || [];
+      state.contracts = list;
+      renderContracts(list);
+      if (list.length) selectContract(list[0].symbol, list[0].name);
+      return list;
+    } catch (e) {
+      $('contractList').innerHTML = '<div class="loading">合约加载失败</div>';
+      return [];
+    }
+  }
   // 默认选中主力连续
   try {
     const res = await fetch(`/api/contracts?symbol=${encodeURIComponent(symbol)}&name=${encodeURIComponent(name)}`);
@@ -310,6 +326,19 @@ function selectContract(symbol, name) {
     c.classList.toggle('active', c.dataset.symbol === symbol);
   });
   persistAnalysisPrefs();
+}
+
+// 大盘指数仅提供日线K线: 选中大盘时锁定日线, 其它周期置灰
+function syncPeriodForMarket(isMarket) {
+  const btns = document.querySelectorAll('#periodGroup button');
+  btns.forEach(b => {
+    const daily = b.dataset.period === 'daily';
+    b.disabled = isMarket && !daily;
+    b.title = (isMarket && !daily) ? '大盘指数仅支持日线分析' : '';
+  });
+  if (isMarket) {
+    btns.forEach(b => b.classList.toggle('active', b.dataset.period === 'daily'));
+  }
 }
 
 // ==================== 周期选择 ====================
@@ -417,9 +446,10 @@ function renderQuote(data) {
   const change = last.close - prev.close;
   const pct = prev.close ? (change / prev.close * 100) : 0;
   const up = change >= 0;
+  const isIdx = state.selectedVariety && state.selectedVariety.symbol === 'MARKET';
   $('quoteBar').innerHTML = `
     <div class="quote-info">
-      <div class="quote-sym">${state.selectedContract.name} <span style="font-size:11px;color:var(--text2)">${data.symbol}</span></div>
+      <div class="quote-sym">${state.selectedContract.name} <span style="font-size:11px;color:var(--text2)">${isIdx ? '商品市场大盘' : data.symbol}</span></div>
       <div class="quote-price ${up ? 'quote-up' : 'quote-down'}">${last.close.toFixed(2)}</div>
       <div class="${up ? 'quote-up' : 'quote-down'}" style="font-size:15px;font-weight:600">
         ${up ? '+' : ''}${change.toFixed(2)} (${up ? '+' : ''}${pct.toFixed(2)}%)
@@ -427,7 +457,7 @@ function renderQuote(data) {
       <div class="quote-meta">开 <b>${last.open.toFixed(2)}</b></div>
       <div class="quote-meta">高 <b>${last.high.toFixed(2)}</b></div>
       <div class="quote-meta">低 <b>${last.low.toFixed(2)}</b></div>
-      <div class="quote-meta">量 <b>${(last.volume / 10000).toFixed(1)}万</b></div>
+      ${isIdx ? '<div class="quote-meta">指数 · 无成交量</div>' : `<div class="quote-meta">量 <b>${(last.volume / 10000).toFixed(1)}万</b></div>`}
       <div class="quote-meta">时间 <b>${last.time}</b></div>
     </div>
   `;
@@ -2465,7 +2495,7 @@ setInterval(() => {
 function _planResolve(raw) {
   const s = String(raw || '').trim();
   if (!s) return null;
-  const vs = state.varieties || [];
+  const vs = (state.varieties || []).filter(v => !v.is_index);
   const up = s.toUpperCase();
   let hit = vs.find(v => String(v.symbol || '').toUpperCase() === up);
   if (hit) return hit;
@@ -2485,7 +2515,7 @@ function _planResolve(raw) {
 function refreshPlanDatalist() {
   const dl = $('planSymbolList');
   if (!dl) return;
-  const vs = state.varieties || [];
+  const vs = (state.varieties || []).filter(v => !v.is_index);
   dl.innerHTML = vs.map(v => `<option value="${_hesc(v.name)}">${_hesc(v.symbol)} · ${_hesc(v.exchange || '')}</option>`).join('');
 }
 
