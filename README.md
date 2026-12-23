@@ -239,3 +239,19 @@ futures-analyzer/
 - **修复（2026-12-23，v=20261223b，App 底导中间按钮点不动）**：隐藏态 `.toast` 没有 `pointer-events:none`；App 内它的 `bottom` 被抬到 108px，透明态的 `translateY(100px)` 正好落到屏幕底部中央，透明盖住底部导航中间「市场扫描」按钮，点击被 toast 截走。现给 `.toast` 加 `pointer-events:none`（仅 `.toast.show` 可交互），底导三个按钮均可正常切换。
 - **修复/调整（2026-12-23，v=20261223c，时段卡片）**：① 「时段多选」由静止的勾选样式改为**真按钮** `#sessSelToggle`：全部时段时点击切到仅保留默认重点时段（1/13，图标 ☑→☐），子集/单选时点击恢复全选（13/13），悬停有提示与按压反馈，右侧「恢复全选」按钮仍保留；② 删除时段卡片里的「盯盘建议」整块（`sess-advice`），该处直接接图例，减少重复文案。
 - **网页更新（2026-12-23，v=20261223d，时段规划去体检）**：时段规律「明日规划」提示里「未做做多/做空体检」后新增**去体检按钮**（`#sessGoEntryBtn`，文案随推定方向显示「去做多体检 / 去做空体检」）；点击直接按该方向调用 `checkEntry(dir)` 执行入场体检，完成后自动回填执行方案（入场区/止损/目标/盈亏比）并替换提示，无需再去左侧找按钮。
+
+## 参与协作（Git）
+
+仓库已按多人 / 多 AI 协作整理好，任何人 clone 后按下面步骤即可跑起来：
+
+```bash
+git clone <仓库地址> futures-analyzer && cd futures-analyzer
+pip3 install -r requirements.txt     # 见 requirements.txt；OCR 为可选依赖
+python3 app.py                       # http://127.0.0.1:8000/
+```
+
+- **给 AI 协作者**：请让它先读根目录 [`AGENTS.md`](AGENTS.md)，里面写明了目录结构、运行/自测方法、版本戳升级规则、README 变更记录格式、禁止提交的个人数据与密钥等约定。
+- **不随仓库分发的内容**（已在 `.gitignore` 排除，clone 后本机自动生成或不影响运行）：`uploads/` 上传的成交截图与识别缓存、`data/signals*.json` / `data/trades.json` 个人交易与信号台账、`.env`、`android/*.keystore` 签名密钥、`android/build/` 与 `*.apk` 构建产物、`static/*.zip` 打包产物。
+- **Android 壳**：源码在 `android/`，`bash android/build_apk.sh` 可重新构建（需 JDK + Android SDK build-tools 34 / platform 34）；签名密钥 `android/futures.keystore` 只保留在本地，不入库。
+- **主分支**：`main`；每个改动对应一条中文提交记录，逐版本功能变更见上文「网页更新 / 修复」条目。
+- **许可证**：仓库暂未声明开源许可证（默认保留所有权利）。如需公开协作或二次分发，请先补充 `LICENSE`（例如 MIT / Apache-2.0）。
