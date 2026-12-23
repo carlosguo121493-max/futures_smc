@@ -1202,8 +1202,9 @@ tr:hover td{background:rgba(56,189,248,.04)}
 .quad-qtxt.dim{opacity:.28}
 .quad-qtxt.on{opacity:1;font-weight:700}
 .quad-pt{cursor:pointer;transition:opacity .15s}
-.quad-pt.dim{opacity:.16}
-.quad-pt.hl{stroke:#fff;stroke-width:1.5;filter:brightness(1.25)}
+.quad-pt.dim{opacity:.14}
+.quad-pt.hl{stroke:#fff;stroke-width:2.2;fill-opacity:1;filter:drop-shadow(0 0 5px rgba(255,255,255,.9)) brightness(1.25)}
+.burst-band.hl{filter:drop-shadow(0 0 3px rgba(255,255,255,.85))}
 .burst-mask-line{font-size:9px;line-height:1.5;color:#fbbf24;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.2);border-radius:7px;padding:5px 8px;margin-bottom:9px}
 .burst-weekend-line{font-size:9px;line-height:1.5;color:#fbbf24;background:rgba(251,191,36,.06);border:1px solid rgba(251,191,36,.16);border-radius:7px;padding:5px 8px;margin-bottom:9px}
 .burst-weekend-line b{font-family:var(--mono);font-size:10px}
