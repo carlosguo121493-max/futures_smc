@@ -6552,9 +6552,9 @@ function burstChartSvg(series, segments) {
     if (peakIdx < 0) return;
     const x = PAD_L + peakIdx * bw + bw / 2;
     const c = seg.direction === '上涨' ? '#ff5b6e' : '#2ee6a8';
-    segMarks += `<path class="burst-band" data-out="${seg.outcome || 'pending'}" data-dir="${seg.direction || ''}" d="M${x.toFixed(1)},${PAD_T - 2} l-3,-5 l6,0 z" fill="${c}"/>`;
+    segMarks += `<path class="burst-band" data-out="${seg.outcome || 'pending'}" data-dir="${seg.direction || ''}" data-quad="${seg.quad || ''}" d="M${x.toFixed(1)},${PAD_T - 2} l-3,-5 l6,0 z" fill="${c}"/>`;
     if (x - __lastLabelX >= 11) {
-      segMarks += `<text class="burst-band" data-out="${seg.outcome || 'pending'}" data-dir="${seg.direction || ''}" x="${x.toFixed(1)}" y="9" text-anchor="middle" font-size="8" fill="${c}">${k + 1}</text>`;
+      segMarks += `<text class="burst-band" data-out="${seg.outcome || 'pending'}" data-dir="${seg.direction || ''}" data-quad="${seg.quad || ''}" x="${x.toFixed(1)}" y="9" text-anchor="middle" font-size="8" fill="${c}">${k + 1}</text>`;
       __lastLabelX = x;
     }
   });
@@ -6586,10 +6586,10 @@ function burstQuadSvg(segments) {
   const yOf = v => PAD_T + (yMax - v) / (2 * yMax) * plotH;
   const cx0 = xOf(0), cy0 = yOf(0);
   const fs = narrow ? 7.4 : 9;
-  const areaTR = `<rect x="${cx0.toFixed(1)}" y="${PAD_T}" width="${(PAD_L + plotW - cx0).toFixed(1)}" height="${(cy0 - PAD_T).toFixed(1)}" fill="rgba(255,91,110,.05)"/>`;
-  const areaBR = `<rect x="${cx0.toFixed(1)}" y="${cy0.toFixed(1)}" width="${(PAD_L + plotW - cx0).toFixed(1)}" height="${(PAD_T + plotH - cy0).toFixed(1)}" fill="rgba(251,191,36,.045)"/>`;
-  const areaTL = `<rect x="${PAD_L}" y="${PAD_T}" width="${(cx0 - PAD_L).toFixed(1)}" height="${(cy0 - PAD_T).toFixed(1)}" fill="rgba(46,230,168,.05)"/>`;
-  const areaBL = `<rect x="${PAD_L}" y="${cy0.toFixed(1)}" width="${(cx0 - PAD_L).toFixed(1)}" height="${(PAD_T + plotH - cy0).toFixed(1)}" fill="rgba(167,139,250,.05)"/>`;
+  const areaTR = `<rect class="quad-area" data-quad="long_push" x="${cx0.toFixed(1)}" y="${PAD_T}" width="${(PAD_L + plotW - cx0).toFixed(1)}" height="${(cy0 - PAD_T).toFixed(1)}" fill="rgba(255,91,110,.05)"/>`;
+  const areaBR = `<rect class="quad-area" data-quad="short_cover" x="${cx0.toFixed(1)}" y="${cy0.toFixed(1)}" width="${(PAD_L + plotW - cx0).toFixed(1)}" height="${(PAD_T + plotH - cy0).toFixed(1)}" fill="rgba(251,191,36,.045)"/>`;
+  const areaTL = `<rect class="quad-area" data-quad="short_push" x="${PAD_L}" y="${PAD_T}" width="${(cx0 - PAD_L).toFixed(1)}" height="${(cy0 - PAD_T).toFixed(1)}" fill="rgba(46,230,168,.05)"/>`;
+  const areaBL = `<rect class="quad-area" data-quad="long_exit" x="${PAD_L}" y="${cy0.toFixed(1)}" width="${(cx0 - PAD_L).toFixed(1)}" height="${(PAD_T + plotH - cy0).toFixed(1)}" fill="rgba(167,139,250,.05)"/>`;
   // 坐标轴: 十字零轴 + 刻度值。横轴=时段涨跌%, 纵轴=持仓净变动(手)
   const axes = `<line x1="${cx0.toFixed(1)}" y1="${PAD_T}" x2="${cx0.toFixed(1)}" y2="${PAD_T + plotH}" stroke="rgba(148,163,184,.42)" stroke-width="1"/>`
     + `<line x1="${PAD_L}" y1="${cy0.toFixed(1)}" x2="${PAD_L + plotW}" y2="${cy0.toFixed(1)}" stroke="rgba(148,163,184,.42)" stroke-width="1"/>`;
@@ -6616,11 +6616,11 @@ function burstQuadSvg(segments) {
   // 轴标题: 明确每轴含义
   const axisTitles = `<text x="${(PAD_L + plotW / 2).toFixed(1)}" y="${(H - 4).toFixed(1)}" text-anchor="middle" font-size="${fs}" fill="#7c8db0">→ 时段涨跌 %</text>`
     + `<text x="10" y="${(PAD_T + plotH / 2).toFixed(1)}" text-anchor="middle" font-size="${fs}" fill="#7c8db0" transform="rotate(-90 10 ${(PAD_T + plotH / 2).toFixed(1)})">持仓净变动(手) →</text>`;
-  const qTxt = (x, y, anchor, col, txt) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" font-size="${fs}" fill="${col}" opacity=".92" paint-order="stroke" stroke="#070b14" stroke-width="3" stroke-opacity=".85">${txt}</text>`;
-  const qLabels = qTxt(PAD_L + plotW - 3, PAD_T + 11, 'end', '#ff9ba7', '增仓上涨·多头推进')
-    + qTxt(PAD_L + plotW - 3, PAD_T + plotH - 5, 'end', '#fbbf24', '减仓上涨·空头回补(衰竭)')
-    + qTxt(PAD_L + 3, PAD_T + 11, 'start', '#7ee6c0', '增仓下跌·空头推进')
-    + qTxt(PAD_L + 3, PAD_T + plotH - 5, 'start', '#c4b5fd', '减仓下跌·多头离场');
+  const qTxt = (x, y, anchor, col, txt, quad) => `<text class="quad-qtxt" data-quad="${quad}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" font-size="${fs}" fill="${col}" opacity=".92" paint-order="stroke" stroke="#070b14" stroke-width="3" stroke-opacity=".85">${txt}</text>`;
+  const qLabels = qTxt(PAD_L + plotW - 3, PAD_T + 11, 'end', '#ff9ba7', '增仓上涨·多头推进', 'long_push')
+    + qTxt(PAD_L + plotW - 3, PAD_T + plotH - 5, 'end', '#fbbf24', '减仓上涨·空头回补(衰竭)', 'short_cover')
+    + qTxt(PAD_L + 3, PAD_T + 11, 'start', '#7ee6c0', '增仓下跌·空头推进', 'short_push')
+    + qTxt(PAD_L + 3, PAD_T + plotH - 5, 'start', '#c4b5fd', '减仓下跌·多头离场', 'long_exit');
   let pts = '';
   segs.forEach((s, i) => {
     const vx = Number(s.pct) || 0, vy = Number(s.hold_chg) || 0;
@@ -6633,7 +6633,7 @@ function burstQuadSvg(segments) {
     const labelRight = cx < PAD_L + plotW - 46;
     const lx = labelRight ? (cx + r + 2) : (cx - r - 2);
     const la = labelRight ? 'start' : 'end';
-    pts += `<circle class="quad-pt" data-i="${i}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${col}" fill-opacity=".82" stroke="#0b1220" stroke-width=".9"><title>${_hesc(tip)}</title></circle>`;
+    pts += `<circle class="quad-pt" data-i="${i}" data-quad="${s.quad || ''}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${col}" fill-opacity=".82" stroke="#0b1220" stroke-width=".9"><title>${_hesc(tip)}</title></circle>`;
     if (segs.length <= 9 || s.level === '强') {
       pts += `<text x="${lx.toFixed(1)}" y="${(cy - r - 1).toFixed(1)}" text-anchor="${la}" font-size="${fs - 1}" fill="#93a4c4" pointer-events="none">${i + 1}·${tm}</text>`;
     }
@@ -6685,7 +6685,7 @@ function renderBurst(d) {
     const rowTitle = `${seg.reading} · 本周期分位 P${seg.score_pctile ?? '—'} · 后续：${seg.outcome_note || '未确认'}`
       + (seg.exhaustion != null ? ` · 衰竭分 ${seg.exhaustion}（${seg.exhaustion_level}）` : '')
       + (flags.length ? ` · 原始强度 ${seg.score} × 遮罩 ${seg.decay} = 可信 ${seg.trust_score}` : '');
-    return `<div class="burst-row${seg.weekend_gap ? ' is-weekend' : ''}" data-out="${seg.outcome || 'pending'}" data-dir="${seg.direction || ''}" title="${_hesc(rowTitle)}">
+    return `<div class="burst-row${seg.weekend_gap ? ' is-weekend' : ''}" data-out="${seg.outcome || 'pending'}" data-dir="${seg.direction || ''}" data-quad="${seg.quad || ''}" title="${_hesc(rowTitle)}">
       <span class="burst-idx">${i + 1}</span>
       <span class="burst-time">${seg.start_time.slice(5, 16)}${seg.bars > 1 ? '<small>→ ' + (seg.end_time.length > 10 ? seg.end_time.slice(11, 16) : seg.end_time.slice(5, 10)) + ' · ' + seg.bars + '根</small>' : ''}</span>
       <span class="burst-dir ${seg.direction === '上涨' ? 'up' : 'down'}">${seg.direction}</span>
@@ -6698,11 +6698,18 @@ function renderBurst(d) {
   // 四象限散点
   const quadSvg = segs.length ? burstQuadSvg(segs) : '';
   const qd = s.quads || {};
-  const quadSummary = `增仓上涨 ${qd.long_push || 0} · 减仓上涨 ${qd.short_cover || 0} · 增仓下跌 ${qd.short_push || 0} · 减仓下跌 ${qd.long_exit || 0}`;
+  const QUADS = [
+    ['long_push', '增仓上涨', 'bq-lp'],
+    ['short_cover', '减仓上涨', 'bq-sc'],
+    ['short_push', '增仓下跌', 'bq-sp'],
+    ['long_exit', '减仓下跌', 'bq-le'],
+  ];
+  const quadChips = QUADS.map(([qk, qn, qc]) =>
+    `<button type="button" class="bq-chip ${qc}" data-quad="${qk}">${qn} <b>${qd[qk] || 0}</b></button>`).join('');
   const quadBlock = segs.length ? `<div class="burst-sec">
       <div class="burst-sec-title">四象限归因 <span>横轴=时段涨跌% · 纵轴=持仓净变动(手) · 点大小=强度 · 点旁标「序号·时段」 · 悬停看明细</span></div>
       <div class="burst-quad-wrap">${quadSvg}</div>
-      <div class="burst-quad-count">${quadSummary} · 点编号对应下表</div>
+      <div class="burst-quad-count">${quadChips}<button type="button" class="bf-clear bq-clear" id="quadFilterClear">清除</button><span class="bq-hint">点象限/数字可筛选 · 点编号对应下表</span></div>
     </div>` : '';
 
   // 衰竭检测(量价仓背离)
@@ -6801,46 +6808,66 @@ function renderBurst(d) {
     ${divHtml}
     <div class="burst-note">${note}</div>`;
 
-  // ---- 状态筛选高亮: 点色带图例(方向)/状态徽标(后续结果), 命中项高亮其余淡化 ----
-  state.burstFilter = { out: null, dir: null };
+  // ---- 统一筛选(toggle): 状态/方向/四象限三选一且互斥, 整块共用同一套高亮逻辑 ----
+  // 作用范围: 柱状图(柱体+三角标记+方向图例)、四象限(区域/标签/散点/统计chip)、明细表行
+  state.burstFilter = { out: null, dir: null, quad: null };
   const applyBurstFilter = () => {
     const f = state.burstFilter;
-    const active = !!(f.out || f.dir);
+    const active = !!(f.out || f.dir || f.quad);
+    const match = (out, dir, quad) =>
+      (!f.out || out === f.out) && (!f.dir || dir === f.dir) && (!f.quad || quad === f.quad);
+    const matchSeg = seg => match(seg.outcome || 'pending', seg.direction || '', seg.quad || '');
+
+    // 控件自身选中态
     body.querySelectorAll('.bf-chip').forEach(b => b.classList.toggle('on', b.dataset.out === f.out));
     body.querySelectorAll('.burst-lg[data-filter-dir]').forEach(l => l.classList.toggle('on', l.dataset.filterDir === f.dir));
-    const match = (out, dir) => (!f.out || out === f.out) && (!f.dir || dir === f.dir);
+    body.querySelectorAll('.bq-chip[data-quad]').forEach(b => b.classList.toggle('on', b.dataset.quad === f.quad));
+    body.querySelectorAll('.quad-area[data-quad], .quad-qtxt[data-quad]').forEach(el => {
+      const on = f.quad === el.dataset.quad;
+      el.classList.toggle('on', on);
+      el.classList.toggle('dim', active && !on);
+    });
+
+    // 明细表行
     body.querySelectorAll('.burst-row').forEach(r => {
-      const ok = match(r.dataset.out, r.dataset.dir);
+      const ok = match(r.dataset.out, r.dataset.dir, r.dataset.quad);
       r.classList.toggle('dim', active && !ok);
       r.classList.toggle('hl', active && ok);
     });
+    // 四象限散点
+    body.querySelectorAll('.quad-pt').forEach(pt => {
+      const seg = segs[Number(pt.dataset.i)];
+      const ok = !seg || matchSeg(seg);
+      pt.classList.toggle('dim', active && !ok);
+      pt.classList.toggle('hl', active && ok);
+    });
+    // 柱图顶部三角标记与编号
     body.querySelectorAll('.burst-band').forEach(b => {
-      const ok = match(b.dataset.out, b.dataset.dir);
+      const ok = match(b.dataset.out, b.dataset.dir, b.dataset.quad);
+      b.classList.toggle('dim', active && !ok);
       b.style.opacity = (active && !ok) ? '.12' : '';
     });
+    // 柱图柱体(由所在时段反查突变段)
     body.querySelectorAll('.burst-bar').forEach((b, i) => {
-      // 柱本身不带状态, 用其所在时段的突变段映射: 由 data-i 反查
       const seg = segs.find(sg => seriesTimeInSeg(d.series, i, sg));
-      const ok = !seg || match(seg.outcome || 'pending', seg.direction || '');
+      const ok = !seg || matchSeg(seg);
       b.style.opacity = (active && !ok) ? '.15' : '';
     });
   };
-  // 状态筛选与方向筛选互斥: 选一种会清掉另一种, 避免"延续+上涨"叠加时命中错乱
-  body.querySelectorAll('.bf-chip').forEach(b => b.addEventListener('click', () => {
-    const pick = (state.burstFilter.out === b.dataset.out) ? null : b.dataset.out;
-    state.burstFilter.out = pick;
-    state.burstFilter.dir = null;
+  const setBurstFilter = (kind, val) => {
+    const f = state.burstFilter;
+    const pick = (f[kind] === val) ? null : val;
+    f.out = f.dir = f.quad = null;   // 三维度互斥, 避免叠加命中错乱
+    f[kind] = pick;
     applyBurstFilter();
-  }));
-  body.querySelectorAll('.burst-lg[data-filter-dir]').forEach(l => l.addEventListener('click', () => {
-    const pick = (state.burstFilter.dir === l.dataset.filterDir) ? null : l.dataset.filterDir;
-    state.burstFilter.dir = pick;
-    state.burstFilter.out = null;
-    applyBurstFilter();
-  }));
-  const clearBtn = $('burstFilterClear');
-  if (clearBtn) clearBtn.addEventListener('click', () => {
-    state.burstFilter = { out: null, dir: null }; applyBurstFilter();
+  };
+  const clearBurstFilter = () => { state.burstFilter = { out: null, dir: null, quad: null }; applyBurstFilter(); };
+  body.querySelectorAll('.bf-chip').forEach(b => b.addEventListener('click', () => setBurstFilter('out', b.dataset.out)));
+  body.querySelectorAll('.burst-lg[data-filter-dir]').forEach(l => l.addEventListener('click', () => setBurstFilter('dir', l.dataset.filterDir)));
+  body.querySelectorAll('.bq-chip[data-quad], .quad-area[data-quad], .quad-qtxt[data-quad], .quad-pt[data-quad]').forEach(el =>
+    el.addEventListener('click', () => setBurstFilter('quad', el.dataset.quad)));
+  ['burstFilterClear', 'quadFilterClear'].forEach(id => {
+    const c = $(id); if (c) c.addEventListener('click', clearBurstFilter);
   });
 
   // ---- 触控/鼠标滑动: 按触点显示时段、量值、后续趋势(反转/延续) ----

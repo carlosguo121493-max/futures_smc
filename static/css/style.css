@@ -1178,7 +1178,29 @@ tr:hover td{background:rgba(56,189,248,.04)}
 .burst-quad-wrap svg{width:100%;height:auto;display:block;background:rgba(7,11,20,.35);border-radius:8px}
 .burst-quad-legend{display:flex;flex-wrap:wrap;gap:3px 10px;font-size:8.5px;color:var(--text3);margin-top:5px}
 .ql.lp{color:#ff9ba7}.ql.sp{color:#7ee6c0}.ql.sc{color:#fbbf24}.ql.le{color:#c4b5fd}
-.burst-quad-count{font-size:9px;color:var(--text2);margin-top:4px;font-family:var(--mono)}
+.burst-quad-count{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:6px;font-family:var(--mono)}
+.bq-chip{font-size:9px;color:var(--text2);background:rgba(148,163,184,.07);border:1px solid transparent;
+  border-radius:5px;padding:2px 7px;cursor:pointer;line-height:1.4;font-family:inherit}
+.bq-chip b{font-family:var(--mono);font-weight:700;margin-left:2px;opacity:.85}
+.bq-chip:hover{background:rgba(148,163,184,.14)}
+.bq-chip.on{background:rgba(56,189,248,.16);border-color:rgba(56,189,248,.55);color:#dbeafe}
+.bq-chip.bq-lp{color:#ff9ba7}.bq-chip.bq-sc{color:#fbbf24}.bq-chip.bq-sp{color:#7ee6c0}.bq-chip.bq-le{color:#c4b5fd}
+.bq-chip.on{border-color:#38bdf8;color:#fff;background:rgba(56,189,248,.22)}
+.bq-clear{margin-left:0}
+.bq-hint{font-size:8.6px;color:var(--text3);flex-basis:100%;margin-left:0}
+.quad-area{cursor:pointer;transition:fill-opacity .15s}
+.quad-area.dim{opacity:.35}
+.quad-area.on{stroke:rgba(56,189,248,.65);stroke-width:1.2}
+.quad-area.on[data-quad="long_push"]{fill:rgba(255,91,110,.16)}
+.quad-area.on[data-quad="short_cover"]{fill:rgba(251,191,36,.14)}
+.quad-area.on[data-quad="short_push"]{fill:rgba(46,230,168,.16)}
+.quad-area.on[data-quad="long_exit"]{fill:rgba(167,139,250,.15)}
+.quad-qtxt{cursor:pointer;transition:opacity .15s}
+.quad-qtxt.dim{opacity:.28}
+.quad-qtxt.on{opacity:1;font-weight:700}
+.quad-pt{cursor:pointer;transition:opacity .15s}
+.quad-pt.dim{opacity:.16}
+.quad-pt.hl{stroke:#fff;stroke-width:1.5;filter:brightness(1.25)}
 .burst-mask-line{font-size:9px;line-height:1.5;color:#fbbf24;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.2);border-radius:7px;padding:5px 8px;margin-bottom:9px}
 .burst-weekend-line{font-size:9px;line-height:1.5;color:#fbbf24;background:rgba(251,191,36,.06);border:1px solid rgba(251,191,36,.16);border-radius:7px;padding:5px 8px;margin-bottom:9px}
 .burst-weekend-line b{font-family:var(--mono);font-size:10px}
