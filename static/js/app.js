@@ -7722,7 +7722,7 @@ function selectSessSlot(key) {
     set.add(key);
   }
   _saveSessSel(allKeys.filter(k => set.has(k)), allKeys);
-  // "加到明日规划"跟随刚点中的时段; 取消时退到仍选中的第一个
+  // 明细面板跟随刚点中的时段; 取消时退到仍选中的第一个("加到明日规划"按整个选中集合)
   __sessCtx.sel = set.has(key) ? key : (allKeys.find(k => set.has(k)) || '');
   _syncSessPickUI(set, allKeys);
   renderSessDetail();
@@ -8011,13 +8011,20 @@ function renderSession(d) {
   applySessSummary();
 }
 
-// 时段规律顶部: 把当前「品种/合约 + 体检方向 + 选中时段」一键加入明日规划
+// 时段规律顶部: 把当前「品种/合约 + 体检方向 + 多选时段集合」一键加入明日规划/闹钟
 function updateSessPlanBar() {
   const bar = $('sessPlanBar');
   if (!bar) return;
   if (!__sessCtx || !state.sessionData || !state.sessionData.available) { bar.innerHTML = ''; return; }
-  const slotKey = __sessCtx.sel || '';
-  const slot = (__sessCtx.slots || []).find(x => x.key === slotKey);
+  const allKeys = (__sessCtx.slots || []).map(s => s.key);
+  const selSet = _sessSelSet(allKeys);
+  const selSlots = allKeys.filter(k => selSet.has(k));   // 当前生效的全部选中时段(按时间序)
+  if (!selSlots.length) { bar.innerHTML = ''; return; }
+  const slotOf = k => (__sessCtx.slots || []).find(x => x.key === k);
+  const slotLabels = selSlots.map(k => { const s = slotOf(k); return s ? `${k} ${s.label}` : k; });
+  const slotLabel = slotLabels.join('、');
+  const shortLabel = slotLabels.length > 3
+    ? `${slotLabels.slice(0, 3).join('、')} 等 ${slotLabels.length} 个时段` : slotLabel;
   const tc = (state.sessionData.trend_sync && state.sessionData.trend_sync.current) || {};
   let dir = state.entryDirection;
   let dirNote = '';
@@ -8034,23 +8041,17 @@ function updateSessPlanBar() {
   const vname = (state.selectedVariety && state.selectedVariety.name) || (cc.name || '').replace(/[0-9]+$|连续/g, '');
   const csym = cc.symbol || (state.selectedVariety && state.selectedVariety.symbol) || '';
   const cname = cc.name || vname;
-  const slotLabel = slot ? `${slot.key} ${slot.label}` : '';
-  if (!slotLabel) { bar.innerHTML = ''; return; }
-
   // 体检执行方案(方向一致且属于当前合约时才带入)
   const ed = state.entryData;
   const edOk = !!(ed && ed.plan && state.entryDirection === dir && (!ed._symbol || ed._symbol === csym));
   const edPlan = edOk ? ed.plan : null;
-  // 当前 POC 与所选时段简报
+  // 当前 POC 与所选时段集合简报(按所选时段汇总)
   const pc = state.sessionData.prob_current || {};
-  const sy = (__sessCtx.syncMap || {})[slotKey] || {};
-  let slotNote = '';
-  if (sy.align_rate != null) {
-    const baseN = sy.sample, baseOk = sy.agree;  // 分母统一为趋势日数
-    slotNote = `该时段顺势率 ${Math.round(sy.align_rate)}%${baseN ? `（${baseOk}/${baseN}天）` : ''}`;
-  }
-  const timingNote = [slotNote, slot ? `异变率 ${slot.burst_freq}% / 盘整率 ${slot.calm_freq}%` : '']
-    .filter(Boolean).join('；');
+  const chosen = selSlots.map(slotOf).filter(Boolean);
+  const syList = selSlots.map(k => (__sessCtx.syncMap || {})[k]).filter(x => x && x.align_rate != null);
+  const avgOf = (arr, key) => arr.length ? Math.round(arr.reduce((a, x) => a + (Number(x[key]) || 0), 0) / arr.length) : 0;
+  const timingNote = `${selSlots.length} 个时段平均：异变率 ${avgOf(chosen, 'burst_freq')}% / 盘整率 ${avgOf(chosen, 'calm_freq')}%`
+    + (syList.length ? `；平均顺势率 ${avgOf(syList, 'align_rate')}%（${syList.length} 个时段有样本）` : '');
 
   const planBits = [];
   if (edPlan) {
@@ -8072,8 +8073,8 @@ function updateSessPlanBar() {
   bar.innerHTML = `
     <div class="sess-plan-info">
       <span class="sess-plan-tag">明日规划</span>
-      将 <b>${_hesc(vname)} ${_hesc(csym)}</b> · <b class="${dir === 'long' ? 'up' : 'down'}">${dir === 'long' ? '▲ 做多' : '▼ 做空'}</b> · <b>${_hesc(slotLabel)}</b> 加入
-      <small>${_hesc(dirNote)}；点时段可换时段</small>
+      将 <b>${_hesc(vname)} ${_hesc(csym)}</b> · <b class="${dir === 'long' ? 'up' : 'down'}">${dir === 'long' ? '▲ 做多' : '▼ 做空'}</b> · <b title="${_hesc(slotLabel)}">${_hesc(shortLabel)}</b> 加入
+      <small>${_hesc(dirNote)}；点时段可增/删选中，加入后每个时段前 10 分钟提醒</small>
       ${carryHtml}
       ${pocHtml}
     </div>
@@ -8084,8 +8085,16 @@ function updateSessPlanBar() {
   });
   const btn = $('sessAddPlanBtn');
   if (btn) btn.addEventListener('click', () => {
+    // 所选时段在今天若全已过闹铃时刻, 自动顺延到明天, 避免加入即过期/被清理
+    const now = new Date();
+    const anyFuture = selSlots.some(k => {
+      const [hh, mm] = _slotMinus10(k).split(':').map(Number);
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0).getTime() > Date.now();
+    });
+    const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+    const pdate = anyFuture ? _todayStr() : _localDateStr(tomorrow);
     const ok = addPlanEntry({
-      symbol: csym, name: vname, contract: cname, direction: dir, slots: [slotKey],
+      date: pdate, symbol: csym, name: vname, contract: cname, direction: dir, slots: selSlots,
       source: edPlan ? `走势分析·${dir === 'long' ? '做多' : '做空'}体检` : '时段规律',
       entry: edPlan ? edPlan.entry : null,
       entryZone: edPlan ? (edPlan.entry_zone || (edPlan.entry != null ? String(edPlan.entry) : '')) : '',
@@ -8099,7 +8108,7 @@ function updateSessPlanBar() {
       timingNote,
     });
     if (ok) {
-      toast(`已加入明日规划：${vname} ${csym} ${dir === 'long' ? '做多' : '做空'} · ${slotLabel}${edPlan ? '（已带入执行方案与POC）' : ''}`, 'success');
+      toast(`已加入明日规划：${vname} ${csym} ${dir === 'long' ? '做多' : '做空'} · ${shortLabel} · ${selSlots.length} 个提醒时刻${anyFuture ? '' : '（今日时段已过，已顺延到明天）'}${edPlan ? '（已带入执行方案与POC）' : ''}`, 'success');
     }
   });
 }
