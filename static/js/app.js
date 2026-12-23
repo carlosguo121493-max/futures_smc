@@ -6728,12 +6728,13 @@ function renderBurst(d) {
     const rowTitle = `${seg.reading} · 本周期分位 P${seg.score_pctile ?? '—'} · 后续：${seg.outcome_note || '未确认'}`
       + (seg.exhaustion != null ? ` · 衰竭分 ${seg.exhaustion}（${seg.exhaustion_level}）` : '')
       + (flags.length ? ` · 原始强度 ${seg.score} × 遮罩 ${seg.decay} = 可信 ${seg.trust_score}` : '');
-    return `<div class="burst-row${seg.weekend_gap ? ' is-weekend' : ''}" data-i="${i}" data-out="${seg.outcome || 'pending'}" data-dir="${seg.direction || ''}" data-quad="${seg.quad || ''}" title="${_hesc(rowTitle)}">
+    return `<div class="burst-row${seg.weekend_gap ? ' is-weekend' : ''}" data-i="${i}" data-out="${seg.outcome || 'pending'}" data-dir="${seg.direction || ''}" data-quad="${seg.quad || ''}" data-time="${seg.start_time}" data-score="${seg.score}" data-pos="${seg.price_pos}" data-mask="${flags.length ? 'yes' : 'no'}" title="${_hesc(rowTitle)}">
       <span class="burst-idx">${i + 1}</span>
       <span class="burst-time">${seg.start_time.slice(5, 16)}${seg.bars > 1 ? '<small>→ ' + (seg.end_time.length > 10 ? seg.end_time.slice(11, 16) : seg.end_time.slice(5, 10)) + ' · ' + seg.bars + '根</small>' : ''}</span>
       <span class="burst-dir ${seg.direction === '上涨' ? 'up' : 'down'}">${seg.direction}</span>
-      <span class="burst-state" title="${_hesc(stateTip)}"><span class="burst-state-main"><em class="burst-type ${typeClsOf(typeFull)}">${typeFull}</em><small class="burst-oi ${oiCls}">${oiTxt}</small></span><span class="burst-tagline"><em class="burst-pos ${posCls}" title="收盘价在近120根区间的分位；距MA20 ${seg.ma20_dist == null ? '—' : (seg.ma20_dist > 0 ? '+' : '') + seg.ma20_dist + '%'}">${seg.price_pos_cn} ${Math.round(seg.price_pos)}%</em>${outHtml}${flagsHtml}</span></span>
+      <span class="burst-state" title="${_hesc(stateTip)}"><span class="burst-state-main"><em class="burst-type ${typeClsOf(typeFull)}">${typeFull}</em><small class="burst-oi ${oiCls}">${oiTxt}</small></span><span class="burst-tagline">${outHtml}${flagsHtml}</span></span>
       <span class="burst-score ${seg.level === '强' ? 'lv3' : seg.level === '中' ? 'lv2' : 'lv1'}">${seg.score}<small>${seg.level}</small>${flags.length ? `<em class="burst-trust">可信 ${seg.trust_score}</em>` : ''}</span>
+      <span class="burst-pos-cell ${posCls}" title="收盘价在近120根区间的分位；距MA20 ${seg.ma20_dist == null ? '—' : (seg.ma20_dist > 0 ? '+' : '') + seg.ma20_dist + '%'}">${seg.price_pos_cn}<small>${Math.round(seg.price_pos)}%</small></span>
       <span class="burst-pct ${seg.pct >= 0 ? 'pos' : 'neg'}">${seg.pct > 0 ? '+' : ''}${seg.pct}%</span>
     </div>`;
   }).join('');
@@ -6816,6 +6817,8 @@ function renderBurst(d) {
   const wkTip = (s.max_score_raw != null && s.max_score_raw > s.max_score)
     ? `实体峰值 ${s.max_score}（含周末缺口的原始峰值为 ${s.max_score_raw}）` : `剔除周末缺口段后的实体突变峰值`;
   const calCtx = d.calendar_ctx || {};
+  const maskedN = segs.filter(sg => (sg.flags || []).length).length;
+  const unmaskedN = segs.length - maskedN;
   const maskLine = (s.flagged ? `<div class="burst-mask-line">⚠ 特殊日遮罩：${s.flagged} 条信号已打折（周末缺口/跳空/夜盘首根/疑似停板/长假前1~2日/长假后首日/交割月制度日/移仓换月）——真突变、假信号，可信度 = 原始强度 × 遮罩系数；其中移仓换月=主力连续合约持仓单根跳变≥12%而价格不联动，属合约切换口径断层、非真实资金异动</div>` : '');
   // 交易日历状态: 节前/制度日命中数 + 主力连续留空说明
   const calBits = [];
@@ -6836,23 +6839,57 @@ function renderBurst(d) {
     ${wgCount ? `<div class="burst-weekend-line">🗓 周末缺口 <b>${wgCount}</b> 处已单列（周五夜盘/周一开盘的量能虚高不并入实体峰值，避免霸榜）</div>` : ''}
     <div class="burst-chart" id="burstChartWrap">${svg}<div class="burst-tip" id="burstTip" hidden></div><div class="burst-legend">${legend}</div>
       <div class="burst-pos-note">位置(低位/中低/中位/中高/偏高)=收盘价在近120根K线高低区间的分位，0=区间底、100=区间顶(相对位置，非绝对价格)：&lt;25低位 · 25~40中低 · 40~60中位 · 60~75中高 · ≥75偏高</div>
-      <div class="burst-filter-bar" id="burstFilterBar"><span class="bf-label">点状态/背离筛选</span>${['continue','fade','reverse','sweep','pending'].map(k => `<button type="button" class="bf-chip ${OC_CLS[k]}" data-out="${k}">${OC_TXT[k]} <b>${outCounts[k] || 0}</b></button>`).join('')}${(divN.top || divN.bottom) ? '<span class="bf-sep"></span>' : ''}${divN.top ? `<button type="button" class="bf-chip bf-div-top" data-div="top">顶背离 <b>${divN.top}</b></button>` : ''}${divN.bottom ? `<button type="button" class="bf-chip bf-div-bottom" data-div="bottom">底背离 <b>${divN.bottom}</b></button>` : ''}<button type="button" class="bf-clear" id="burstFilterClear">清除</button></div>
+      <div class="burst-filter-bar" id="burstFilterBar"><span class="bf-label">点状态/背离/遮罩筛选</span>${['continue','fade','reverse','sweep','pending'].map(k => `<button type="button" class="bf-chip ${OC_CLS[k]}" data-out="${k}">${OC_TXT[k]} <b>${outCounts[k] || 0}</b></button>`).join('')}${(divN.top || divN.bottom) ? '<span class="bf-sep"></span>' : ''}${divN.top ? `<button type="button" class="bf-chip bf-div-top" data-div="top">顶背离 <b>${divN.top}</b></button>` : ''}${divN.bottom ? `<button type="button" class="bf-chip bf-div-bottom" data-div="bottom">底背离 <b>${divN.bottom}</b></button>` : ''}<span class="bf-sep"></span><button type="button" class="bf-chip bf-mask-yes" data-mask="yes">已遮罩 <b>${maskedN}</b></button><button type="button" class="bf-chip bf-mask-no" data-mask="no">未遮罩 <b>${unmaskedN}</b></button><button type="button" class="bf-clear" id="burstFilterClear">清除</button></div>
     </div>
     ${validHtml}
     ${sigHtml}
     ${quadBlock}
     ${maskLine}
     ${calLine}
-    ${rows ? `<div class="burst-table">
-      <div class="burst-th"><span>#</span><span>时间</span><span>方向</span><span>量仓</span><span>强度</span><span>涨跌</span></div>
+    ${rows ? `<div class="burst-table" id="burstTable">
+      <div class="burst-th"><span>#</span><button type="button" class="burst-sort" data-sort="time">时间<i class="sort-ar"></i></button><span>方向</span><span>量仓</span><button type="button" class="burst-sort" data-sort="score">强度<i class="sort-ar"></i></button><button type="button" class="burst-sort" data-sort="pos">位置<i class="sort-ar"></i></button><span>涨跌</span></div>
       ${rows}
     </div>` : '<div class="burst-none">当前周期未检测到突变时段（量价仓均处常态）</div>'}
     ${divHtml}`;
 
-  // ---- 统一筛选(toggle): 状态/方向/四象限/单条序号/顶底背离 五选一且互斥, 整块共用同一套高亮逻辑 ----
+  // ---- 表头排序: 时间/强度/位置 三选一, 升/降序 toggle; 只重排明细表 DOM, 原始编号(data-i)与图上三角/气泡始终对应 ----
+  state.burstSort = state.burstSort || { key: null, dir: 'desc' };
+  const _applyBurstSort = () => {
+    const tbl = $('burstTable');
+    if (!tbl) return;
+    const rowsEls = Array.from(tbl.querySelectorAll('.burst-row'));
+    const st = state.burstSort;
+    if (st.key) {
+      const keyMap = { time: 'time', score: 'score', pos: 'pos' };
+      const attr = keyMap[st.key] || 'time';
+      const sign = st.dir === 'asc' ? 1 : -1;
+      rowsEls.sort((a, b) => {
+        const va = attr === 'time' ? a.dataset.time : Number(a.dataset[attr]);
+        const vb = attr === 'time' ? b.dataset.time : Number(b.dataset[attr]);
+        const c = attr === 'time' ? String(va).localeCompare(String(vb)) : (va - vb);
+        return c * sign || Number(a.dataset.i) - Number(b.dataset.i);
+      });
+      rowsEls.forEach(r => tbl.appendChild(r));
+    }
+    body.querySelectorAll('.burst-sort').forEach(b => {
+      const on = b.dataset.sort === st.key;
+      b.classList.toggle('on', on);
+      b.querySelector('.sort-ar').textContent = on ? (st.dir === 'asc' ? '▲' : '▼') : '⇅';
+    });
+  };
+  body.querySelectorAll('.burst-sort').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.sort;
+    const st = state.burstSort;
+    if (st.key === k) st.dir = st.dir === 'asc' ? 'desc' : 'asc';
+    else { st.key = k; st.dir = (k === 'time') ? 'asc' : 'desc'; }
+    _applyBurstSort();
+  }));
+  _applyBurstSort();
+
+  // ---- 统一筛选(toggle): 状态/方向/四象限/单条序号/顶底背离/是否遮罩 六选一且互斥, 整块共用同一套高亮逻辑 ----
   // 作用范围: 柱状图(柱体+三角标记+方向图例)、四象限(区域/标签/散点/统计chip)、明细表行
   // 点表格行/气泡 = 定位单个时段(只突出对应气泡, 不突出象限); 点象限/数字 = 按象限筛选
-  state.burstFilter = { out: null, dir: null, quad: null, idx: null, div: null };
+  state.burstFilter = { out: null, dir: null, quad: null, idx: null, div: null, mask: null };
   const _seriesIdx = t => (d.series || []).findIndex(s => s.time === String(t || '').slice(0, 19));
   const _divRanges = divEvents.map((e, j) => ({
     j, kind: e.kind,
@@ -6872,20 +6909,23 @@ function renderBurst(d) {
     _divRanges.forEach(r => { if (i >= Math.min(r.a, r.b) && i <= Math.max(r.a, r.b)) kinds.add(r.kind); });
     return kinds;
   };
+  const _segMask = seg => ((seg && seg.flags && seg.flags.length) ? 'yes' : 'no');
   const applyBurstFilter = () => {
     const f = state.burstFilter;
-    const idxMode = f.idx != null, divMode = f.div != null, quadMode = !!f.quad;
-    const active = !!(f.out || f.dir || quadMode || idxMode || divMode);
-    const match = (out, dir, quad, idx, divKinds) => {
+    const idxMode = f.idx != null, divMode = f.div != null, quadMode = !!f.quad, maskMode = !!f.mask;
+    const active = !!(f.out || f.dir || quadMode || idxMode || divMode || maskMode);
+    const match = (out, dir, quad, idx, divKinds, mask) => {
       if (idxMode) return idx === f.idx;
       if (divMode) return !!(divKinds && divKinds.has(f.div));
+      if (maskMode) return mask === f.mask;
       return (!f.out || out === f.out) && (!f.dir || dir === f.dir) && (!quadMode || quad === f.quad);
     };
-    const matchSeg = (seg, i) => match(seg.outcome || 'pending', seg.direction || '', seg.quad || '', i, _segDivKinds(seg));
+    const matchSeg = (seg, i) => match(seg.outcome || 'pending', seg.direction || '', seg.quad || '', i, _segDivKinds(seg), _segMask(seg));
 
     // 控件自身选中态
     body.querySelectorAll('.bf-chip').forEach(b => b.classList.toggle('on',
-      !!(b.dataset.out && b.dataset.out === f.out) || !!(b.dataset.div && b.dataset.div === f.div)));
+      !!(b.dataset.out && b.dataset.out === f.out) || !!(b.dataset.div && b.dataset.div === f.div)
+      || !!(b.dataset.mask && b.dataset.mask === f.mask)));
     body.querySelectorAll('.burst-lg[data-filter-dir]').forEach(l => l.classList.toggle('on', l.dataset.filterDir === f.dir));
     body.querySelectorAll('.burst-lg[data-filter-div]').forEach(l => l.classList.toggle('on', l.dataset.filterDiv === f.div));
     body.querySelectorAll('.bq-chip[data-quad]').forEach(b => b.classList.toggle('on', b.dataset.quad === f.quad));
@@ -6898,7 +6938,8 @@ function renderBurst(d) {
 
     // 明细表行
     body.querySelectorAll('.burst-row').forEach(r => {
-      const ok = match(r.dataset.out, r.dataset.dir, r.dataset.quad, Number(r.dataset.i), _segDivKinds(segs[Number(r.dataset.i)]));
+      const i = Number(r.dataset.i);
+      const ok = matchSeg(segs[i], i);
       r.classList.toggle('dim', active && !ok);
       r.classList.toggle('hl', active && ok);
     });
@@ -6915,9 +6956,9 @@ function renderBurst(d) {
     // 柱图顶部三角标记与编号
     body.querySelectorAll('.burst-band').forEach(b => {
       const i = Number(b.dataset.i);
-      const ok = match(b.dataset.out, b.dataset.dir, b.dataset.quad, i, _segDivKinds(segs[i]));
+      const ok = matchSeg(segs[i], i);
       b.classList.toggle('dim', active && !ok);
-      b.classList.toggle('hl', active && ok && (idxMode || divMode));
+      b.classList.toggle('hl', active && ok && (idxMode || divMode || maskMode));
       b.style.opacity = (active && !ok) ? '.12' : '';
       if (b.tagName.toLowerCase() === 'text') b.style.fontSize = (active && ok && idxMode) ? '12' : '';
     });
@@ -6943,12 +6984,13 @@ function renderBurst(d) {
   const setBurstFilter = (kind, val) => {
     const f = state.burstFilter;
     const pick = (f[kind] === val) ? null : val;
-    f.out = f.dir = f.quad = f.idx = f.div = null;   // 五维度互斥, 避免叠加命中错乱
+    f.out = f.dir = f.quad = f.idx = f.div = f.mask = null;   // 六维度互斥, 避免叠加命中错乱
     f[kind] = pick;
     applyBurstFilter();
   };
-  const clearBurstFilter = () => { state.burstFilter = { out: null, dir: null, quad: null, idx: null, div: null }; applyBurstFilter(); };
+  const clearBurstFilter = () => { state.burstFilter = { out: null, dir: null, quad: null, idx: null, div: null, mask: null }; applyBurstFilter(); };
   body.querySelectorAll('.bf-chip[data-out]').forEach(b => b.addEventListener('click', () => setBurstFilter('out', b.dataset.out)));
+  body.querySelectorAll('.bf-chip[data-mask]').forEach(b => b.addEventListener('click', () => setBurstFilter('mask', b.dataset.mask)));
   body.querySelectorAll('.bf-chip[data-div], .burst-lg[data-filter-div], .div-mark[data-div], .div-item[data-div]').forEach(el =>
     el.addEventListener('click', () => setBurstFilter('div', el.dataset.div)));
   body.querySelectorAll('.burst-lg[data-filter-dir]').forEach(l => l.addEventListener('click', () => setBurstFilter('dir', l.dataset.filterDir)));
