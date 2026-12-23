@@ -379,6 +379,8 @@ async function runAnalysis() {
     loadIntradayReview(state.selectedContract.symbol, state.selectedContract.name);
     loadHistoryAnalog(state.selectedContract.symbol, state.selectedContract.name);
     loadSessionRhythm(state.selectedContract.symbol, state.selectedContract.name);
+    // 宏观基本面: 加载/切换标的时自动初始化一次(静默, 不阻塞主分析)
+    loadMacroAnalysis(true);
     toast('分析完成', 'success');
     // 手机端: 分析完成后自动滚动到图表, 让结果立即可见
     if (window.innerWidth <= 640) {
@@ -3810,13 +3812,15 @@ $('loadHistoryBtn').addEventListener('click', () => {
   loadHistoryAnalog(state.selectedContract.symbol, state.selectedContract.name, true);
 });
 
-$('loadMacroBtn').addEventListener('click', async () => {
+let __macroReq = 0;
+async function loadMacroAnalysis(silent) {
   if (!state.selectedContract) {
-    toast('请先选择品种和合约', 'error');
+    if (!silent) toast('请先选择品种和合约', 'error');
     return;
   }
   const btn = $('loadMacroBtn');
-  setBtnLoading(btn, true);
+  const reqId = ++__macroReq;
+  if (!silent) setBtnLoading(btn, true);
   $('macroBody').innerHTML = '<div class="loading">正在获取库存、持仓等宏观数据...</div>';
   try {
     const sym = state.selectedContract.symbol;
@@ -3825,21 +3829,24 @@ $('loadMacroBtn').addEventListener('click', async () => {
       fetch(`/api/macro?symbol=${encodeURIComponent(sym)}&name=${encodeURIComponent(name)}`),
       fetch(`/api/external?symbol=${encodeURIComponent(sym)}&name=${encodeURIComponent(name)}`).catch(() => null),
     ]);
+    if (reqId !== __macroReq) return;   // 标的已切换, 丢弃过期响应
     const m = await resM.json();
     let ext = null;
     if (resE && resE.ok) { try { ext = await resE.json(); } catch (_) { ext = null; } }
     state.macroData = m;
     state.externalData = ext;
     renderMacro(m, ext);
-    toast('宏观数据已加载', 'success');
+    if (!silent) toast('宏观数据已加载', 'success');
   } catch (e) {
+    if (reqId !== __macroReq) return;
     $('macroBody').innerHTML = '<div class="empty-hint">宏观数据加载失败</div>';
     setChip('macroChip', '', 'flat');
-    toast('加载失败', 'error');
+    if (!silent) toast('加载失败', 'error');
   } finally {
-    setBtnLoading(btn, false);
+    if (!silent) setBtnLoading(btn, false);
   }
-});
+}
+$('loadMacroBtn').addEventListener('click', () => loadMacroAnalysis(false));
 
 function renderMacro(m, extArg) {
   if (!m.available) {
@@ -7269,10 +7276,11 @@ function renderIntraday(d) {
         <span>最低 <b>${o.low}</b></span>
         <span>夜盘 <b class="${(o.night_pct || 0) >= 0 ? 'up' : 'down'}">${o.night_pct == null ? '—' : (o.night_pct > 0 ? '+' : '') + o.night_pct + '%'}</b></span>
         <span>日盘 <b class="${(o.day_pct || 0) >= 0 ? 'up' : 'down'}">${o.day_pct == null ? '—' : (o.day_pct > 0 ? '+' : '') + o.day_pct + '%'}</b></span>
+        <span>明显变化 <b>${(d.segments || []).length} 段</b></span>
+        <span>主导因素 <b>${_hesc(d.dominant || '—')}</b></span>
       </div>
     </div>
     ${d.is_fallback ? `<div class="itd-fallback-note">当前非交易时段/今日暂无足够数据，自动显示最近交易日 <b>${_hesc(d.trade_date.slice(5))}</b> 的走势复盘。</div>` : ''}
-    <div class="itd-narrative">${_hesc(o.narrative || '')}</div>
     ${spark ? `<div class="itd-chart">${spark}<div class="itd-chart-cap">数字=时段编号，红涨绿跌 · 起始 ${d.segments[0].start} → ${d.segments[d.segments.length - 1].end} · 点归因可筛选</div></div>` : ''}
     <div class="itd-cs-bar"><span class="itd-cs-label">归因分布</span>${csHtml}</div>
     <div class="itd-segs">${segRows}</div>
@@ -7897,7 +7905,6 @@ function renderSession(d) {
   const curCls = cur ? (cur.dir === 'up' ? 'up' : (cur.dir === 'down' ? 'down' : 'flat')) : 'flat';
   const syncHtml = (ts && cur) ? `<div class="sync-box" id="syncBox">
       <div class="sync-box-head">趋势趋同 <span>当前日线趋势 <b class="sync-cur ${curCls}">${cur.label}</b>（${cur.basis}）</span></div>
-      <div class="sync-summary" id="syncSummary">${ts.summary || ''}</div>
     </div>` : '';
 
   // 异变后再异变间隔 + 7日平均动能
@@ -7949,8 +7956,6 @@ function renderSession(d) {
         <span><i>7日量比</i><b>${mom.vol_ratio7 ?? '—'}</b></span>
         <span><i>7日持仓变化</i><b>${mom.hold_chg7 == null ? '—' : sign(mom.hold_chg7) + '%'}</b></span>
       </div>
-      <div class="rec-summary">${mom.summary || ''}</div>
-      <div class="rec-summary" style="margin-top:3px;color:var(--text3)">${mom.note || ''}</div>
     </div>`;
   }
 
