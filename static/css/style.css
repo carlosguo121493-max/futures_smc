@@ -1118,8 +1118,11 @@ tr:hover td{background:rgba(56,189,248,.04)}
 .bf-clear{font-size:9px;color:var(--text3);background:transparent;border:1px dashed rgba(148,163,184,.35);
   border-radius:5px;padding:2px 7px;cursor:pointer;margin-left:auto}
 .bf-clear:hover{color:var(--text2);border-color:rgba(148,163,184,.6)}
+.burst-row{cursor:pointer}
+.burst-row:hover{background:rgba(148,163,184,.06)}
 .burst-row.dim{opacity:.22}
 .burst-row.hl{background:rgba(56,189,248,.1);box-shadow:inset 2px 0 0 #38bdf8}
+.burst-row .burst-out,.burst-row .burst-dir{cursor:pointer}
 /* 触控浮层: 触点时段/量值/后续趋势 */
 .burst-tip{position:absolute;z-index:20;pointer-events:none;width:186px;padding:7px 9px;border-radius:8px;
   background:rgba(10,16,30,.96);border:1px solid rgba(56,189,248,.45);box-shadow:0 6px 22px rgba(0,0,0,.5);

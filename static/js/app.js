@@ -6783,7 +6783,6 @@ function renderBurst(d) {
     ? `<div class="burst-cal-line">🗓 交易日历：${calBits.length ? calBits.join(' · ') : '本窗口未命中节前/制度日'}${calCtx.continuous_note ? ' · ' + _hesc(calCtx.continuous_note) : ''}${calCtx.delivery_txt ? ' · ' + _hesc(calCtx.delivery_txt) : ''}</div>`
     : '';
 
-  const note = d.note || '';
   body.innerHTML = `
     <div class="burst-top">
       <div class="burst-stat"><b>${s.count || 0}</b><span>突变时段</span></div>
@@ -6805,8 +6804,7 @@ function renderBurst(d) {
       <div class="burst-th"><span>#</span><span>时间</span><span>方向</span><span>量仓</span><span>强度</span><span>涨跌</span></div>
       ${rows}
     </div>` : '<div class="burst-none">当前周期未检测到突变时段（量价仓均处常态）</div>'}
-    ${divHtml}
-    <div class="burst-note">${note}</div>`;
+    ${divHtml}`;
 
   // ---- 统一筛选(toggle): 状态/方向/四象限三选一且互斥, 整块共用同一套高亮逻辑 ----
   // 作用范围: 柱状图(柱体+三角标记+方向图例)、四象限(区域/标签/散点/统计chip)、明细表行
@@ -6866,6 +6864,16 @@ function renderBurst(d) {
   body.querySelectorAll('.burst-lg[data-filter-dir]').forEach(l => l.addEventListener('click', () => setBurstFilter('dir', l.dataset.filterDir)));
   body.querySelectorAll('.bq-chip[data-quad], .quad-area[data-quad], .quad-qtxt[data-quad], .quad-pt[data-quad]').forEach(el =>
     el.addEventListener('click', () => setBurstFilter('quad', el.dataset.quad)));
+  // 明细表行点击: 整行按象限 toggle, 行内状态徽标按后续状态、方向按方向(共用同一套筛选)
+  body.querySelectorAll('.burst-row').forEach(r => {
+    r.addEventListener('click', e => {
+      const oc = e.target.closest('.burst-out');
+      if (oc) { setBurstFilter('out', r.dataset.out); return; }
+      const dr = e.target.closest('.burst-dir');
+      if (dr) { setBurstFilter('dir', r.dataset.dir); return; }
+      if (r.dataset.quad) setBurstFilter('quad', r.dataset.quad);
+    });
+  });
   ['burstFilterClear', 'quadFilterClear'].forEach(id => {
     const c = $(id); if (c) c.addEventListener('click', clearBurstFilter);
   });
