@@ -6789,7 +6789,7 @@ function renderBurst(d) {
   const wkTip = (s.max_score_raw != null && s.max_score_raw > s.max_score)
     ? `实体峰值 ${s.max_score}（含周末缺口的原始峰值为 ${s.max_score_raw}）` : `剔除周末缺口段后的实体突变峰值`;
   const calCtx = d.calendar_ctx || {};
-  const maskLine = (s.flagged ? `<div class="burst-mask-line">⚠ 特殊日遮罩：${s.flagged} 条信号已打折（周末缺口/跳空/夜盘首根/疑似停板/长假前1~2日/长假后首日/交割月制度日）——真突变、假信号，可信度 = 原始强度 × 遮罩系数</div>` : '');
+  const maskLine = (s.flagged ? `<div class="burst-mask-line">⚠ 特殊日遮罩：${s.flagged} 条信号已打折（周末缺口/跳空/夜盘首根/疑似停板/长假前1~2日/长假后首日/交割月制度日/移仓换月）——真突变、假信号，可信度 = 原始强度 × 遮罩系数；其中移仓换月=主力连续合约持仓单根跳变≥12%而价格不联动，属合约切换口径断层、非真实资金异动</div>` : '');
   // 交易日历状态: 节前/制度日命中数 + 主力连续留空说明
   const calBits = [];
   if (calCtx.pre_holiday) calBits.push(`节前1~2日 ${calCtx.pre_holiday} 天`);

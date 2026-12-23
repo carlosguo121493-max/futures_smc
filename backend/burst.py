@@ -18,9 +18,11 @@
 - 四象限归因: 方向(涨/跌) × 持仓变动(增/减仓) -> 增仓上涨·多头推进 / 减仓上涨·空头回补 /
   增仓下跌·空头推进 / 减仓下跌·多头离场（衰竭住在减仓那两侧）;
 - 价格位置: 收盘价在近 120 根区间中的分位 + 距 MA20 偏离, 解决"同一强度在低位是启动、在高位是派发";
-- 污染遮罩: 跳空/周末缺口、夜盘首根(外盘联动)、疑似停板/单边收板、临近交割月(制度性减仓) 等
-  可计算的特殊日, 以衰减系数给可信度打折（置信度 = 原始强度 × 各 flag 衰减乘积）。
-  逐笔多空开平、仓单/库存、装置/地缘、移仓日等外部数据未接入, 对应遮罩留空不估算;
+- 污染遮罩: 跳空/周末缺口、夜盘首根(外盘联动)、疑似停板/单边收板、临近交割月(制度性减仓)、
+  移仓换月(主力连续合约持仓台阶断层) 等可计算的特殊日, 以衰减系数给可信度打折
+  （置信度 = 原始强度 × 各 flag 衰减乘积）。移仓换月按「持仓单根跳变≥12% 且价格联动明显更弱」
+  识别, 只作用于主力连续合约(末尾0), 避免把价仓齐动的真实资金异动误当换月;
+  逐笔多空开平、仓单/库存、装置/地缘等外部数据未接入, 对应遮罩留空不估算;
 - 量价仓背离(衰竭): 价格新高/新低但窗口量能或持仓变动走弱, 由独立的 detect_divergence 计算。
   ⚠ 背离是动能减弱的"预警", 不是择时点, 可能先背离再冲高/再下跌。
 
@@ -49,6 +51,7 @@ DECAY = {
     "pre_holiday": 0.85, # 长假前1~2个交易日(节前避险/保证金上调→系统性减仓)
     "delivery_rule": 0.50,  # 交割月前一月第15交易日起制度日(保证金上调/限仓)
     "holiday_open": 0.85,  # 长假后首个交易日(情绪集中释放)
+    "rollover": 0.45,      # 移仓换月(主力连续合约持仓台阶断层, 持仓维度失真、非真实资金异动)
 }
 PERIOD_LABELS = {"5": "5分钟", "15": "15分钟", "30": "30分钟", "60": "60分钟", "daily": "日线"}
 PERIOD_MIN = {"1": 1, "5": 5, "15": 15, "30": 30, "60": 60, "daily": 1440}
@@ -236,6 +239,33 @@ def _daily_context(symbol: str, period: str) -> Dict:
     return ctx
 
 
+def _rollover_jumps(bars: List[Dict], symbol: str = "") -> Dict[int, Dict]:
+    """识别主力连续合约的移仓换月持仓断层。
+
+    换月=主力席位从旧月份合约切到新月份合约, 连续行情的持仓量会出现单根台阶式跳变
+    (整日/整根持仓骤增或骤减 ≥12%), 但价格是两合约连续报价、不会同步跳这么多。
+    用「持仓单根跳变≥12% 且价格联动明显更弱」识别, 避免把价仓齐动的真实资金异动误判成换月。
+    仅作用于主力连续合约(末尾0, 如 V0/MA0); 具体月份合约不会换月(其减仓由 delivery 遮罩覆盖)。
+    返回 {bar_index: {"hp": 持仓跳变%, "cp": 价格变化%}}。
+    """
+    import re
+    if not re.match(r"^[A-Za-z]+0$", str(symbol or "").strip()):
+        return {}
+    out: Dict[int, Dict] = {}
+    for i in range(1, len(bars or [])):
+        h0 = float(bars[i - 1].get("hold", 0) or 0)
+        h1 = float(bars[i].get("hold", 0) or 0)
+        c0 = float(bars[i - 1].get("close", 0) or 0)
+        c1 = float(bars[i].get("close", 0) or 0)
+        if h0 <= 0 or c0 <= 0:
+            continue
+        hp = (h1 - h0) / h0 * 100
+        cp = (c1 - c0) / c0 * 100
+        if abs(hp) >= 12 and abs(cp) <= max(1.5, abs(hp) * 0.2):
+            out[i] = {"hp": round(hp, 1), "cp": round(cp, 2)}
+    return out
+
+
 def _weekend_gap_kind(dt: datetime, prev_dt: Optional[datetime]) -> str:
     """识别周末缺口的首根K线归属。
 
@@ -409,6 +439,7 @@ def _build_segments(bars: List[Dict], series: List[Dict], period: str,
     if daily_ctx is None:
         daily_ctx = _daily_context(symbol, period)
     opens = _session_opens(bars, period)
+    rollover = _rollover_jumps(bars, symbol)   # 主力连续合约移仓换月持仓断层
     # 价格位置基准(按月滚动): 以该段末根往前 look 根为区间, 避免早期段落在最新区间之外
     closes = [float(b.get("close", 0) or 0) for b in bars]
     look = min(n, 120)
@@ -513,6 +544,12 @@ def _build_segments(bars: List[Dict], series: List[Dict], period: str,
             add_flag("delivery_rule", "交割月制度日", daily_ctx.get("delivery_rule_txt", "交割月前一月第15交易日起保证金上调/自然人限仓，制度性减仓"))
         elif daily_ctx.get("delivery"):
             add_flag("delivery", "临近交割月", daily_ctx.get("delivery_txt", "制度性减仓，持仓维度失真"))
+        # 移仓换月: 段内(含段首前一根)持仓单根台阶跳变≥12%且价格不联动 -> 持仓口径断层, 非真实资金异动
+        ro_hits = [rollover[i] for i in range(s0, s1 + 1) if i in rollover]
+        if ro_hits:
+            ro = max(ro_hits, key=lambda x: abs(x["hp"]))
+            add_flag("rollover", f"移仓换月{ro['hp']:+.1f}%",
+                     f"主力连续合约换月致持仓单根跳变 {ro['hp']:+.1f}%（同期价格仅 {ro['cp']:+.2f}%），属合约切换的持仓口径断层、非真实资金异动，持仓维度失真")
         decay = 1.0
         for f in flags:
             decay *= f["decay"]
@@ -780,10 +817,12 @@ def _summary_note(period: str) -> str:
             f"主导=峰值那根三项倍数里最大的一项；置信度=强度×特殊日遮罩系数；跟随当前K线周期。"
             f"周末缺口（周五夜盘/周一开盘）已单列为独立日历层，不计入实体突变强度榜（避免周一开盘集中放量霸榜）。"
             f"长假前1~2日、长假后首日、交割月制度日（郑商所等前一月第15交易日起）由交易日历按交易日间隔自动识别。"
+            f"主力连续合约（末尾0）的移仓换月按「持仓单根跳变≥12%且价格联动明显更弱」识别，属合约切换的持仓口径断层。"
             f"后续验证=每次突变后观察 {fwd} 根K线，按顺向/逆向幅度与是否破极值归为 延续/衰竭/反向/扫流动性后收回/未确认；"
             f"衰竭分=顺向没跟上×55+回撤吃掉顺向幅度×30+未破极值×10+强突变×5。"
             f"这些只是对已发生K线的客观描述，用于校准“强≠一定延续/强≠一定反向”，不是对下一次的预测。"
-            f"未接入数据（逐笔多空开平、仓单/库存、装置/地缘、移仓日）不做估算，对应遮罩留空；"
+            f"移仓换月按「主力连续合约持仓单根跳变≥12%且价格联动明显更弱」识别，属合约切换的持仓口径断层、非真实资金异动；"
+            f"未接入数据（逐笔多空开平、仓单/库存、装置/地缘）不做估算，对应遮罩留空；"
             f"制度日对主力连续合约无具体交割月，同样留空。")
 
 
