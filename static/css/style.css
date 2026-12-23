@@ -1232,6 +1232,7 @@ tr:hover td{background:rgba(56,189,248,.04)}
 .bm-res.hi{color:#0b1220;background:#fbbf24}
 .bm-res.mid{color:#fcd34d;background:rgba(251,191,36,.15)}
 .bm-res.lo{color:var(--text3);background:rgba(148,163,184,.12)}
+.bm-res.today{color:#7dd3fc;background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.35)}
 .bm-time{font-family:var(--mono);font-size:8.5px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bm-badges{display:flex;flex-wrap:wrap;gap:3px;justify-content:flex-end}
 .bm-badge{font-style:normal;font-size:7.8px;padding:0 4px;border-radius:3px;background:rgba(56,189,248,.1);color:#93c5fd;white-space:nowrap;font-family:var(--mono);line-height:1.6}
@@ -1242,6 +1243,7 @@ tr:hover td{background:rgba(56,189,248,.04)}
 .bm-badge.pdaily.up{background:rgba(255,91,110,.16);color:#ffb3bc}
 .bm-badge.pdaily.down{background:rgba(46,230,168,.14);color:#8beccb}
 .bm-mix{font-size:7.6px;padding:0 4px;border-radius:3px;line-height:1.6;background:rgba(251,191,36,.14);color:#fcd34d;font-weight:600;white-space:nowrap}
+.bm-row.today-only .bm-mix{background:rgba(56,189,248,.14);color:#7dd3fc}
 .bm-hist-title{display:flex;align-items:baseline;gap:6px;font-size:9px;font-weight:700;color:var(--text2);margin:7px 0 4px}
 .bm-hist-title span{font-size:8px;font-weight:400;color:var(--text3)}
 /* 后续验证 / 结果徽标 / 端倪提示 / 多周期状态 */
@@ -1353,9 +1355,13 @@ tr:hover td{background:rgba(56,189,248,.04)}
 .itd-chart-cap{font-size:9px;color:var(--text3);text-align:center;margin-top:3px}
 .itd-cs-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:11px;padding:6px 9px;border-radius:7px;background:rgba(15,23,42,.45)}
 .itd-cs-label{font-size:10px;color:var(--text3);margin-right:2px}
-.itd-cs{font-size:9.5px;padding:2px 7px;border-radius:20px;border:1px solid rgba(148,163,184,.25);color:var(--text2);white-space:nowrap}
+.itd-cs{font-size:9.5px;padding:2px 7px;border-radius:20px;border:1px solid rgba(148,163,184,.25);color:var(--text2);white-space:nowrap;background:transparent;cursor:pointer;font-family:inherit;transition:opacity .15s,background .15s}
+.itd-cs:hover{background:rgba(148,163,184,.12)}
+.itd-cs.on{border-color:#38bdf8;color:#fff;background:rgba(56,189,248,.2);box-shadow:0 0 0 1px rgba(56,189,248,.25)}
 .itd-segs{display:flex;flex-direction:column;gap:8px}
-.itd-seg{padding:9px 11px;border-radius:9px;background:rgba(15,23,42,.5);border:1px solid rgba(148,163,184,.12)}
+.itd-seg{padding:9px 11px;border-radius:9px;background:rgba(15,23,42,.5);border:1px solid rgba(148,163,184,.12);transition:opacity .15s}
+.itd-seg.dim{opacity:.18}
+.itd-seg.hl{border-color:rgba(56,189,248,.55);background:rgba(56,189,248,.07)}
 .itd-seg-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .itd-num{width:18px;height:18px;flex:0 0 18px;border-radius:50%;background:rgba(125,211,252,.18);color:#7dd3fc;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center}
 .itd-time{font-family:var(--mono);font-size:11px;color:var(--text1);font-weight:600}

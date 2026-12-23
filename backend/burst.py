@@ -871,7 +871,9 @@ def _interval(seg: Dict, period: str):
     b = _parse_dt(seg.get("end_time", ""))
     if not a or not b:
         return None
-    pad = PERIOD_MIN.get(str(period).lower(), 30) * 60 * 0.5
+    per_min = PERIOD_MIN.get(str(period).lower(), 30)
+    # 分钟周期适当放宽窗口, 让同一波行情里粒度不同的周期(如 5m 与 30m)能聚到一起; 日线保持半天
+    pad = per_min * 60 * (0.5 if str(period).lower() == "daily" else 0.8)
     return (a.timestamp() - pad, b.timestamp() + pad)
 
 
@@ -1055,6 +1057,29 @@ def analyze_burst_multi(symbol: str, name: str = "", limit: int = 240,
         })
     # 只保留真正跨周期(≥2个周期)的共振簇; 同共振数时最近的排前面
     multi = [c for c in out_clusters if c["resonance"] >= 2]
+    # 今日(数据最新交易日)若未形成跨周期共振, 补一条「当日各周期突变概览」(标 today_only),
+    # 避免当天已收盘却看不到今天的内容。不伪造共振, 前端明确标「今日·未共振」。
+    last_day = max((str(info.get("last_time") or "")[:10] for info in out_periods), default="")
+    if last_day and not any(str(c["start_time"]).startswith(last_day) for c in multi):
+        day_items = [it for c in out_clusters if c["resonance"] < 2 for it in c["items"]
+                     if str(it["start_time"]).startswith(last_day)]
+        if day_items:
+            by_p = {}
+            for it in day_items:
+                if it["period"] not in by_p or it["score"] > by_p[it["period"]]["score"]:
+                    by_p[it["period"]] = it
+            picked = sorted(by_p.values(), key=lambda x: x["start_time"])
+            up = sum(1 for x in picked if x["direction"] == "上涨")
+            dn = len(picked) - up
+            main = max(picked, key=lambda x: x["score"])
+            multi.append({
+                "start_time": min(x["start_time"] for x in picked),
+                "end_time": max(x["end_time"] for x in picked),
+                "direction": "上涨" if up >= dn else "下跌",
+                "resonance": len(picked), "same_dir": max(up, dn), "mixed": bool(up and dn),
+                "max_score": max(x["score"] for x in picked), "main_quad": main["quad_cn"],
+                "items": picked, "today_only": True,
+            })
     # 按日期倒序（最近发生的在最前）
     multi.sort(key=lambda x: x["start_time"], reverse=True)
     # ---- 当前形态: 每个周期此刻的均线排列 + ADX + 区间位置, 不看历史哪根放量 ----
@@ -1071,6 +1096,7 @@ def analyze_burst_multi(symbol: str, name: str = "", limit: int = 240,
         "clusters": multi[:60],
         "total_clusters": len(multi),
         "note": ("当前形态=各周期此刻的均线排列+ADX(趋势强度)+近20根区间位置，不看历史量能；"
-                 "历史共振=同一时间段≥2个周期同时出现突变。突变强度=量能45%+振幅35%+持仓20%相对前20根基准，"
-                 "综合≥58才算入选，不是单看量能大。各周期窗口长度不同，强度只在本周期内可比。"),
+                 "历史共振=同一时间段≥2个周期同时出现突变；当日若未形成跨周期共振，则单列「今日·未共振」展示当日各周期突变。"
+                 "突变强度=量能45%+振幅35%+持仓20%相对前20根基准，综合≥58才算入选，不是单看量能大。"
+                 "各周期窗口长度不同，强度只在本周期内可比。"),
     }

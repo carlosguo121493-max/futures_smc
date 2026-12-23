@@ -2648,8 +2648,8 @@ function addPlanItem() {
     if (hint) hint.textContent = '请至少选择一个交易时段';
     return;
   }
-  if (state.planList.length >= 8) {
-    if (hint) hint.textContent = '最多 8 条规划，可先删除或一键清除';
+  if (state.planList.length >= 30) {
+    if (hint) hint.textContent = '最多 30 条规划，可先删除或一键清除';
     return;
   }
   const sortedSlots = PLAN_SLOTS.map(x => x[0]).filter(k => planForm.slots.includes(k));
@@ -2699,7 +2699,7 @@ function addPlanEntry(entry) {
   const sorted = PLAN_SLOTS.map(x => x[0]).filter(k => sl.includes(k));
   if (!sorted.length) { toast('请先选择交易时段', 'error'); return false; }
   if (!state.planList) state.planList = [];
-  if (state.planList.length >= 8) { toast('最多 8 条闹钟提醒，可先删除或清除', 'error'); return false; }
+  if (state.planList.length >= 30) { toast('最多 30 条闹钟提醒，可先删除或清除', 'error'); return false; }
   const pdate = (entry && entry.date) || _todayStr();
   const dup = state.planList.find(p => p.symbol === sym && p.direction === dir
     && p.slots.join(',') === sorted.join(',') && (p.date || _todayStr()) === pdate);
@@ -6428,14 +6428,16 @@ function renderBurstMulti(d) {
       chip.textContent = st.label; chip.className = 'hd-chip ' + tone;
     }
   }
+  const hasTodayOnly = (d.clusters || []).some(c => c.today_only);
   const rows = (d.clusters || []).slice(0, 6).map(c => {
     const r = c.resonance;
-    const rCls = r >= 3 ? 'hi' : (r >= 2 ? 'mid' : 'lo');
+    const rCls = c.today_only ? 'today' : (r >= 3 ? 'hi' : (r >= 2 ? 'mid' : 'lo'));
     const badges = (c.items || []).map(i =>
       `<em class="bm-badge ${cls[i.period] || ''} ${i.direction === '上涨' ? 'up' : 'down'}" title="${i.label} · 强度 ${i.score}(${i.level}) · ${i.quad_cn}">${i.label.replace('分钟', 'm').replace('日线', '日')} ${Math.round(i.score)}</em>`).join('');
-    const mix = c.mixed ? `<span class="bm-mix" title="该簇内各周期涨跌方向不一致，只是同一时段各有突变，不算同向共振">分歧</span>` : '';
-    return `<div class="bm-row">
-      <span class="bm-res ${rCls}">${r}周期</span>
+    const mix = c.mixed ? `<span class="bm-mix" title="该簇内各周期涨跌方向不一致，只是同一时段各有突变，不算同向共振">分歧</span>`
+      : (c.today_only ? '<span class="bm-mix" title="今日仅单个周期出现突变，未形成跨周期共振">未共振</span>' : '');
+    return `<div class="bm-row${c.today_only ? ' today-only' : ''}">
+      <span class="bm-res ${rCls}">${c.today_only ? '今日' : `${r}周期`}</span>
       <span class="bm-time">${String(c.start_time || '').slice(5, 16)}</span>
       <span class="burst-dir ${c.direction === '上涨' ? 'up' : 'down'}">${c.direction}</span>
       <span class="bm-badges">${mix}${badges}</span>
@@ -6444,7 +6446,7 @@ function renderBurstMulti(d) {
   box.innerHTML = `
     ${stateHtml}
     <div class="bm-covs">${cov}</div>
-    ${rows ? `<div class="bm-hist-title">历史跨周期共振<span>共 ${d.total_clusters} 处 · 按日期倒序 · 徽标=周期+峰值强度(0~100)</span></div><div class="bm-list">${rows}</div>`
+    ${rows ? `<div class="bm-hist-title">历史跨周期共振<span>共 ${d.total_clusters} 处${hasTodayOnly ? '（含今日概览）' : ''} · 按日期倒序 · 徽标=周期+峰值强度(0~100)</span></div><div class="bm-list">${rows}</div>`
       : '<div class="burst-sub-loading">当前窗口未发现≥2个周期的跨周期共振</div>'}
     <div class="burst-sec-note">${d.note || ''}</div>`;
 }
@@ -7188,10 +7190,10 @@ function itdSparkline(segments) {
     const s = segments[i];
     const x1 = xOf(i), x2 = xOf(i + 1), y1 = yOf(i === 0 ? s.start_price : segments[i - 1].end_price), y2 = yOf(s.end_price);
     const col = s.direction === 'up' ? '#ff5b6e' : '#2ee6a8';
-    paths += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${col}" stroke-width="2.4" stroke-linecap="round"/>`;
+    paths += `<line class="itd-sp-el" data-i="${i}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${col}" stroke-width="2.4" stroke-linecap="round"/>`;
     // 段编号圆点
-    paths += `<circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="7" fill="${col}" opacity="0.9"/>`;
-    paths += `<text x="${x2.toFixed(1)}" y="${(y2 + 3).toFixed(1)}" text-anchor="middle" font-size="9" fill="#0b1220" font-weight="700">${i + 1}</text>`;
+    paths += `<circle class="itd-sp-el" data-i="${i}" cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="7" fill="${col}" opacity="0.9"/>`;
+    paths += `<text class="itd-sp-el" data-i="${i}" x="${x2.toFixed(1)}" y="${(y2 + 3).toFixed(1)}" text-anchor="middle" font-size="9" fill="#0b1220" font-weight="700">${i + 1}</text>`;
   }
   return `<svg class="itd-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${paths}</svg>`;
 }
@@ -7226,7 +7228,7 @@ function renderIntraday(d) {
       const tm = e.time ? `<em>${_hesc(e.time)}</em>` : '';
       return `<div class="itd-ev ${ec}">${tm}<span>${_hesc(e.text)}</span></div>`;
     }).join('');
-    return `<div class="itd-seg">
+    return `<div class="itd-seg" data-cause="${_hesc(s.cause)}">
       <div class="itd-seg-head">
         <span class="itd-num">${i + 1}</span>
         <span class="itd-time">${_hesc(s.start)}<i>→</i>${_hesc(s.end)}</span>
@@ -7247,7 +7249,7 @@ function renderIntraday(d) {
   const csHtml = Object.entries(cs).sort((a, b) => b[1] - a[1]).map(([k, v]) => {
     const pct = Math.round(v / csTotal * 100);
     const cls = ITD_CAUSE_CLS[(d.segments || []).find(s => s.cause === k)?.cause_type] || 'itd-none';
-    return `<span class="itd-cs ${cls}">${_hesc(k)} ${v}段</span>`;
+    return `<button type="button" class="itd-cs ${cls}" data-cause="${_hesc(k)}">${_hesc(k)} ${v}段</button>`;
   }).join('');
 
   // 相关快讯(全天)
@@ -7271,11 +7273,34 @@ function renderIntraday(d) {
     </div>
     ${d.is_fallback ? `<div class="itd-fallback-note">当前非交易时段/今日暂无足够数据，自动显示最近交易日 <b>${_hesc(d.trade_date.slice(5))}</b> 的走势复盘。</div>` : ''}
     <div class="itd-narrative">${_hesc(o.narrative || '')}</div>
-    ${spark ? `<div class="itd-chart">${spark}<div class="itd-chart-cap">数字=时段编号，红涨绿跌 · 起始 ${d.segments[0].start} → ${d.segments[d.segments.length - 1].end}</div></div>` : ''}
+    ${spark ? `<div class="itd-chart">${spark}<div class="itd-chart-cap">数字=时段编号，红涨绿跌 · 起始 ${d.segments[0].start} → ${d.segments[d.segments.length - 1].end} · 点归因可筛选</div></div>` : ''}
     <div class="itd-cs-bar"><span class="itd-cs-label">归因分布</span>${csHtml}</div>
     <div class="itd-segs">${segRows}</div>
     ${newsHtml}
     <div class="itd-note">${_hesc(d.note || '')}</div>`;
+
+  // 归因分布 toggle 筛选: 点某个归因 chip 高亮对应时段卡片与图上编号, 再点取消
+  let itdCause = null;
+  const itdSegs = d.segments || [];
+  const applyItdCause = () => {
+    const on = !!itdCause;
+    body.querySelectorAll('.itd-cs[data-cause]').forEach(b => b.classList.toggle('on', b.dataset.cause === itdCause));
+    body.querySelectorAll('.itd-seg[data-cause]').forEach(el => {
+      const ok = !on || el.dataset.cause === itdCause;
+      el.classList.toggle('dim', on && !ok);
+      el.classList.toggle('hl', on && ok);
+    });
+    body.querySelectorAll('.itd-sp-el[data-i]').forEach(el => {
+      const s = itdSegs[Number(el.dataset.i)];
+      const ok = !on || (s && s.cause === itdCause);
+      el.style.opacity = (on && !ok) ? '.14' : '';
+    });
+  };
+  body.querySelectorAll('.itd-cs[data-cause]').forEach(b =>
+    b.addEventListener('click', () => {
+      itdCause = (itdCause === b.dataset.cause) ? null : b.dataset.cause;
+      applyItdCause();
+    }));
 }
 
 // ==================== 时段规律 + 异变后概率 ====================
@@ -8074,7 +8099,7 @@ function updateSessPlanBar() {
     <div class="sess-plan-info">
       <span class="sess-plan-tag">明日规划</span>
       将 <b>${_hesc(vname)} ${_hesc(csym)}</b> · <b class="${dir === 'long' ? 'up' : 'down'}">${dir === 'long' ? '▲ 做多' : '▼ 做空'}</b> · <b title="${_hesc(slotLabel)}">${_hesc(shortLabel)}</b> 加入
-      <small>${_hesc(dirNote)}；点时段可增/删选中，加入后每个时段前 10 分钟提醒</small>
+      <small>${_hesc(dirNote)}；点时段可增/删选中，加入后每个时段单独一条提醒、过点自动消除</small>
       ${carryHtml}
       ${pocHtml}
     </div>
@@ -8085,30 +8110,46 @@ function updateSessPlanBar() {
   });
   const btn = $('sessAddPlanBtn');
   if (btn) btn.addEventListener('click', () => {
-    // 所选时段在今天若全已过闹铃时刻, 自动顺延到明天, 避免加入即过期/被清理
+    // 每个时段单独一条规划/闹钟: 某个时段过点后只自动清除那一条, 其余保留
     const now = new Date();
-    const anyFuture = selSlots.some(k => {
-      const [hh, mm] = _slotMinus10(k).split(':').map(Number);
-      return new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0).getTime() > Date.now();
-    });
     const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
-    const pdate = anyFuture ? _todayStr() : _localDateStr(tomorrow);
-    const ok = addPlanEntry({
-      date: pdate, symbol: csym, name: vname, contract: cname, direction: dir, slots: selSlots,
-      source: edPlan ? `走势分析·${dir === 'long' ? '做多' : '做空'}体检` : '时段规律',
-      entry: edPlan ? edPlan.entry : null,
-      entryZone: edPlan ? (edPlan.entry_zone || (edPlan.entry != null ? String(edPlan.entry) : '')) : '',
-      stop: edPlan ? edPlan.stop : null,
-      target: edPlan ? edPlan.target1 : null,
-      target2: edPlan ? edPlan.target2 : null,
-      rr: edPlan ? edPlan.rr : null,
-      poc: pc.poc, pocPrice: pc.price, pocDist: pc.dist_pct,
-      pocNote: pc.poc != null ? `当前 POC ${_pgNum(pc.poc)}（近${pc.lookback || 48}根5分钟成交量密集区）` : '',
-      timing: slotLabel,
-      timingNote,
+    const tomorrowStr = _localDateStr(tomorrow);
+    let added = 0, postponed = 0, dup = 0, blocked = 0;
+    selSlots.forEach(k => {
+      const [hh, mm] = _slotMinus10(k).split(':').map(Number);
+      const future = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0).getTime() > Date.now();
+      if (!future) postponed++;
+      const s = slotOf(k);
+      const sy = (__sessCtx.syncMap || {})[k] || {};
+      const oneTimingNote = [
+        sy.align_rate != null ? `该时段顺势率 ${Math.round(sy.align_rate)}%${sy.sample ? `（${sy.agree}/${sy.sample}天）` : ''}` : '',
+        s ? `异变率 ${s.burst_freq}% / 盘整率 ${s.calm_freq}%` : '',
+      ].filter(Boolean).join('；');
+      const ok = addPlanEntry({
+        date: future ? _todayStr() : tomorrowStr, symbol: csym, name: vname, contract: cname,
+        direction: dir, slots: [k],
+        source: edPlan ? `走势分析·${dir === 'long' ? '做多' : '做空'}体检` : '时段规律',
+        entry: edPlan ? edPlan.entry : null,
+        entryZone: edPlan ? (edPlan.entry_zone || (edPlan.entry != null ? String(edPlan.entry) : '')) : '',
+        stop: edPlan ? edPlan.stop : null,
+        target: edPlan ? edPlan.target1 : null,
+        target2: edPlan ? edPlan.target2 : null,
+        rr: edPlan ? edPlan.rr : null,
+        poc: pc.poc, pocPrice: pc.price, pocDist: pc.dist_pct,
+        pocNote: pc.poc != null ? `当前 POC ${_pgNum(pc.poc)}（近${pc.lookback || 48}根5分钟成交量密集区）` : '',
+        timing: s ? `${k} ${s.label}` : k,
+        timingNote: oneTimingNote,
+      });
+      if (ok) added++;
+      else if (state.planList.length >= 30) blocked++;
+      else dup++;
     });
-    if (ok) {
-      toast(`已加入明日规划：${vname} ${csym} ${dir === 'long' ? '做多' : '做空'} · ${shortLabel} · ${selSlots.length} 个提醒时刻${anyFuture ? '' : '（今日时段已过，已顺延到明天）'}${edPlan ? '（已带入执行方案与POC）' : ''}`, 'success');
+    if (added) {
+      const bits = [`已加入 ${added} 条闹钟提醒（每时段独立，过点自动消除）`];
+      if (postponed) bits.push(`${postponed} 个今日已过时段顺延到明天`);
+      if (dup) bits.push(`${dup} 条已存在`);
+      if (blocked) bits.push(`${blocked} 条超出 30 条上限未加入`);
+      toast(bits.join('；'), 'success');
     }
   });
 }
