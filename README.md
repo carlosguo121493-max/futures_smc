@@ -245,7 +245,7 @@ futures-analyzer/
 仓库已按多人 / 多 AI 协作整理好，任何人 clone 后按下面步骤即可跑起来：
 
 ```bash
-git clone <仓库地址> futures-analyzer && cd futures-analyzer
+git clone https://github.com/carlosguo121493-max/futures_smc.git futures-analyzer && cd futures-analyzer
 pip3 install -r requirements.txt     # 见 requirements.txt；OCR 为可选依赖
 python3 app.py                       # http://127.0.0.1:8000/
 ```
