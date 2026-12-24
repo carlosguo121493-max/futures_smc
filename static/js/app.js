@@ -1567,26 +1567,38 @@ function renderGate(pendingText) {
   if (vd) { vd.textContent = verdict; vd.className = 'gate-verdict ' + vcls; }
   if (sub) sub.textContent = pendingText ? '' : (loaded.length ? `已加载 ${loaded.length}/${mods.length} · 多 ${ups.length} / 空 ${downs.length} / 中性 ${flats.length} / 不清 ${unclears.length}` : '');
 
-  // ② 12 模块方向列表
-  const modHtml = mods.map(m => {
+  // ② 只展示「参与判决」的模块(给出明确方向: 偏多/偏空); 中性/方向不清不占版面, 仅在冲突项中按名出现
+  const dirMods = mods.filter(m => m.dir === 'up' || m.dir === 'down');
+  const showAll = !!state.gateShowAll;
+  const shown = (showAll || !dirMods.length) ? loaded : dirMods;
+  const modHtml = shown.map(m => {
     const tag = GATE_DIR_TAG[m.dir];
-    const tip = m.text ? `${m.name}：${m.text}` : `${m.name}：暂无数据`;
-    return `<span class="gate-mod ${m.dir}" title="${_hesc(tip)}"><b>${_hesc(m.name)}</b><em>${tag}</em></span>`;
+    const tip = m.text ? `${m.name}：${m.text}（点击跳转到该板块）` : `${m.name}：暂无数据`;
+    return `<span class="gate-mod ${m.dir} gate-jump" data-key="${m.key}" role="button" tabindex="0" title="${_hesc(tip)}"><b>${_hesc(m.name)}</b><em>${_hesc(tag)}</em></span>`;
   }).join('');
+  const canToggle = dirMods.length && loaded.length > dirMods.length;
+  const toggleBtn = canToggle
+    ? (showAll
+        ? `<button type="button" class="gate-all-btn" data-gate-all="0">仅看参与判决的 ${dirMods.length} 个</button>`
+        : `<button type="button" class="gate-all-btn" data-gate-all="1">全部 ${loaded.length} 个模块</button>`)
+    : '';
 
-  // ③ 冲突项(显式列出, 如“时段规律偏多 vs 期权定价方向不清 → 冲突, 降级为观望”)
+
+  // ③ 冲突项(显式列出, 如“时段规律偏多 vs 期权定价方向不清 → 冲突, 降级为观望”), 模块名可点击跳转
+  const nm = m => `<span class="gate-name gate-jump" data-key="${m.key}" title="跳转到 ${_hesc(m.name)}">${_hesc(m.name)}</span>`;
+  const namesHtml = arr => arr.map(nm).join('、');
   const conflicts = [];
   const watching = verdict.indexOf('观望') === 0;
   if (ups.length && downs.length) {
-    conflicts.push({ txt: `偏多（${names(ups)}） vs 偏空（${names(downs)}） → 冲突，降级为观望`, warn: true });
+    conflicts.push({ txt: `偏多（${namesHtml(ups)}） vs 偏空（${namesHtml(downs)}） → 冲突，降级为观望`, warn: true });
   }
   if ((ups.length || downs.length) && unclears.length) {
     const dirArr = ups.length ? ups : downs;
     const dirWord = ups.length ? '偏多' : '偏空';
     const tail = watching ? '冲突，降级为观望' : '冲突项，已计入降级（等确认/轻仓）';
-    conflicts.push({ txt: `${names(dirArr)} ${dirWord} vs ${names(unclears)} 方向不清 → ${tail}`, warn: true });
+    conflicts.push({ txt: `${namesHtml(dirArr)} ${dirWord} vs ${namesHtml(unclears)} 方向不清 → ${tail}`, warn: true });
   }
-  const flatsTxt = flats.length ? `（中性 ${flats.length} 项：${names(flats)}）` : '';
+  const flatsTxt = flats.length ? `（中性 ${flats.length} 项：${namesHtml(flats)}）` : '';
   if (!conflicts.length && loaded.length) {
     if (ups.length) conflicts.push({ txt: `✓ 无反向冲突：${loaded.length} 个模块已加载，明确偏多 ${ups.length} / 偏空 0 / 中性 ${flats.length} / 不清 ${unclears.length}${flatsTxt}`, warn: false });
     else if (downs.length) conflicts.push({ txt: `✓ 无反向冲突：${loaded.length} 个模块已加载，明确偏空 ${downs.length} / 偏多 0 / 中性 ${flats.length} / 不清 ${unclears.length}${flatsTxt}`, warn: false });
@@ -1598,11 +1610,71 @@ function renderGate(pendingText) {
       <b class="gate-final-val ${vcls}">${_hesc(pendingText || verdict)}</b>
       ${note ? `<span class="gate-final-note">${_hesc(note)}</span>` : ''}
     </div>
-    <div class="gate-section-t">参与判决的模块及方向 <small>共 ${mods.length} 个 · 点/悬停看原始结论</small></div>
-    <div class="gate-mods">${modHtml}</div>
-    ${conflicts.length ? `<div class="gate-section-t">冲突项 <small>显式列出，不藏分歧</small></div>
-      <div class="gate-conflicts">${conflicts.map(c => `<div class="gate-conflict ${c.warn ? 'warn' : 'ok'}">${_hesc(c.txt)}</div>`).join('')}</div>` : ''}`;
+    <div class="gate-section-t">参与判决的模块及方向 <small>共 ${shown.length} 个 · 点击跳转至对应板块</small>${toggleBtn}</div>
+    <div class="gate-mods">${modHtml || '<span class="gate-none">暂无给出明确方向的模块</span>'}</div>
+    ${conflicts.length ? `<div class="gate-section-t">冲突项 <small>显式列出，不藏分歧 · 点名模块可点击跳转</small></div>
+      <div class="gate-conflicts">${conflicts.map(c => `<div class="gate-conflict ${c.warn ? 'warn' : 'ok'}">${c.txt}</div>`).join('')}</div>` : ''}`;
 }
+
+// 总闸模块 -> 页面板块(卡片)的定位锚点
+const GATE_TARGETS = {
+  smc: '#smcBody', chan: '#chanBody', macro: '#macroCard', gap: '#gapCard', burst: '#burstCard',
+  resonance: '#resonanceCard', intraday: '#intradayCard', history: '#historyCard', session: '#sessionCard',
+  readiness: '#readinessCard', fund: '#fundCard', opt: '#optCard',
+};
+function jumpToGateModule(key) {
+  const sel = GATE_TARGETS[key];
+  if (!sel) return;
+  const anchor = document.querySelector(sel);
+  if (!anchor) return;
+  // 当前不在走势分析页时先切过去
+  if (!document.querySelector('#page-analysis.active')) {
+    const tabBtn = document.querySelector('.tab[data-tab="analysis"]');
+    if (tabBtn) tabBtn.click();
+  }
+  const card = anchor.closest('.foldable') || anchor.closest('.analysis-card, .macro-card, .signals-card') || anchor;
+  // 折叠的卡片先展开再定位
+  if (card.classList.contains('collapsed')) toggleCardFold(card);
+  // 找最近的滚动容器: 桌面是 .content, 手机是整页
+  let sc = null, p = card.parentElement;
+  while (p && p !== document.body) {
+    const cs = getComputedStyle(p);
+    if (/(auto|scroll)/.test(cs.overflowY) && p.scrollHeight > p.clientHeight + 4) { sc = p; break; }
+    p = p.parentElement;
+  }
+  const go = () => {
+    if (sc) {
+      const top = sc.scrollTop + card.getBoundingClientRect().top - sc.getBoundingClientRect().top - 6;
+      sc.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    } else {
+      window.scrollTo({ top: Math.max(0, window.scrollY + card.getBoundingClientRect().top - 8), behavior: 'smooth' });
+    }
+  };
+  requestAnimationFrame(go);
+  setTimeout(go, 60);   // 展开后布局变化再校准一次
+  if (typeof resizeCharts === 'function') setTimeout(resizeCharts, 80);
+  // 目标卡片高亮闪烁
+  card.classList.remove('gate-flash');
+  void card.offsetWidth;
+  card.classList.add('gate-flash');
+  clearTimeout(card._gateFlashT);
+  card._gateFlashT = setTimeout(() => card.classList.remove('gate-flash'), 1900);
+}
+(function initGateJump() {
+  const body = $('gateBody');
+  if (!body) return;
+  body.addEventListener('click', (e) => {
+    const all = e.target.closest('.gate-all-btn');
+    if (all) { state.gateShowAll = all.dataset.gateAll === '1'; renderGate(); return; }
+    const j = e.target.closest('.gate-jump');
+    if (j && j.dataset.key) { e.preventDefault(); jumpToGateModule(j.dataset.key); }
+  });
+  body.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const j = e.target.closest('.gate-jump');
+    if (j && j.dataset.key) { e.preventDefault(); jumpToGateModule(j.dataset.key); }
+  });
+})();
 
 function initCardFolds() {
   // 各页面里带标题 + body 的面板容器(走势分析页各卡片 + 复盘市场温度 + 扫描页大盘概览/临界观察/品种洞察)
