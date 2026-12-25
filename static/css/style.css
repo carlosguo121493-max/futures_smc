@@ -3135,3 +3135,43 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
 .audit-kpi b{white-space:normal;font-size:10px;line-height:1.45}
 .audit-kpi b em{font-style:normal;font-weight:700}
 .audit-kpi b em.up{color:#ff9ba7}.audit-kpi b em.down{color:#7ee6c0}
+/* ============ 板块全景: 卡片间距 + 横向滑动轨道 + 数值可视化 ============ */
+#page-scan > .review-card{margin-bottom:15px}
+.sector-rail{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 10px;
+  scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.sector-rail::-webkit-scrollbar{height:6px}
+.sector-rail::-webkit-scrollbar-track{background:rgba(99,132,196,.12);border-radius:4px}
+.sector-rail::-webkit-scrollbar-thumb{background:rgba(56,189,248,.5);border-radius:4px}
+.sector-rail::-webkit-scrollbar-thumb:hover{background:rgba(56,189,248,.75)}
+.sector-rail .sector-tile{flex:0 0 232px;scroll-snap-align:start;min-width:0}
+.sector-rail-hint{font-size:8.6px;color:var(--text3);margin:2px 0 4px;display:flex;align-items:center;gap:5px}
+.sector-rail-hint::after{content:'';flex:1}
+.sector-top b{display:inline-flex;align-items:center;gap:4px}
+.sector-dir-icon{font-size:11px;font-weight:900}
+.sector-bias.up .sector-dir-icon{color:#ffb3be}
+.sector-bias.down .sector-dir-icon{color:#8ff0cf}
+.sector-bar-row{display:flex;align-items:center;gap:5px;margin:4px 0;font-size:8.6px;color:var(--text3)}
+.sector-bar-row>span{flex:0 0 24px}
+.sector-bar-row>b{flex:0 0 auto;font-family:var(--mono);font-size:8.8px;white-space:nowrap}
+.sector-bar{flex:1;height:6px;border-radius:3px;background:rgba(148,163,184,.14);overflow:hidden;display:flex}
+.sector-bar i{display:block;height:100%}
+.sector-bar i.up{background:linear-gradient(90deg,rgba(255,91,110,.55),rgba(255,91,110,.95))}
+.sector-bar i.down{background:linear-gradient(90deg,rgba(46,230,168,.55),rgba(46,230,168,.95))}
+.sector-bar i.crowd{background:linear-gradient(90deg,rgba(56,189,248,.55),rgba(251,191,36,.9))}
+.sector-bar i.crowd.warn{background:linear-gradient(90deg,rgba(251,191,36,.7),rgba(255,91,110,.95))}
+.sector-b.up{color:#ff9ba7}.sector-b.down{color:#7ee6c0}.sector-b.warn{color:#fde68a}
+.sector-pills{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}
+.sector-pill{font-size:8.4px;padding:1px 6px;border-radius:5px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.2);color:#bae6fd;white-space:nowrap}
+.sector-nums{display:flex;flex-direction:column;gap:2px;margin-top:3px;font-size:8.8px;font-family:var(--mono)}
+.sector-nums span{white-space:nowrap}
+.sector-nums .up{color:#ff9ba7}.sector-nums .down{color:#7ee6c0}
+/* 盘口卡片「划线看K线」入口 */
+.tape-chart-btn{font-size:9.5px;font-weight:700;padding:4px 10px;border-radius:6px;
+  border:1px solid rgba(56,189,248,.4);background:rgba(56,189,248,.12);color:#7dd3fc;
+  cursor:pointer;margin-left:auto;white-space:nowrap;transition:.15s}
+.tape-chart-btn:hover{background:rgba(56,189,248,.24)}
+.tape-note-click{cursor:pointer;border-bottom:1px dashed rgba(56,189,248,.4)}
+.tape-note-click:hover{color:#bae6fd}
+@media(max-width:640px){
+  .sector-rail .sector-tile{flex:0 0 78vw;max-width:250px}
+}

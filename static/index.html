@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>期货 SMC + 缠论分析与复盘系统</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/style.css?v=20261225a">
+<link rel="stylesheet" href="/static/css/style.css?v=20261225b">
 </head>
 <body>
 <div class="scanline"></div>
@@ -112,6 +112,7 @@
       <div class="card-head"><span class="card-icon">🔍</span> 盘口结构 · 拆解
         <span class="hd-chip" id="tapeChip"></span>
         <span class="gap-sub" id="tapeSub">价值区 / 筹码 / 止损带 / 期权墙 / 主动买卖（估算代理）</span>
+        <button class="tape-chart-btn" id="tapeChartBtn" title="在K线图上用价位线直观标注价值区/止损带">📈 划线看K线</button>
       </div>
       <div class="card-body" id="tapeBody">
         <div class="empty-hint">分析后自动拆解成交量分布、筹码、止损聚集带与主动买卖压力</div>
@@ -681,7 +682,7 @@
 </div>
 
 <script src="/static/js/lightweight-charts.min.js"></script>
-<script src="/static/js/app.js?v=20261225a"></script>
+<script src="/static/js/app.js?v=20261225b"></script>
 <script>
 // App 环境标记: 启用底部导航 + 精简顶栏
 (function () {

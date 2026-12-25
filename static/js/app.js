@@ -4466,6 +4466,8 @@ function closeIndexChart() {
   idxHyOpen = false; idxView = 'main'; idxHistoryCtx = null;
   if (idxModalChart) { try { idxModalChart.remove(); } catch (e) {} idxModalChart = null; }
   if (typeof signalKlineChart !== 'undefined' && signalKlineChart) { try { signalKlineChart.remove(); } catch (e) {} signalKlineChart = null; }
+  if (typeof tapeChart !== 'undefined' && tapeChart) { try { tapeChart.remove(); } catch (e) {} tapeChart = null; }
+  if (typeof readinessChart !== 'undefined' && readinessChart) { try { readinessChart.remove(); } catch (e) {} readinessChart = null; }
   if (typeof hyModalChart !== 'undefined' && hyModalChart) { try { hyModalChart.remove(); } catch (e) {} hyModalChart = null; }
 }
 
@@ -8827,13 +8829,17 @@ async function loadTape() {
   try {
     const res = await fetch(`/api/tape?symbol=${encodeURIComponent(state.selectedContract.symbol)}&name=${encodeURIComponent(state.selectedContract.name)}&period=${period}&limit=${limit}`, { cache: 'no-store' });
     const d = await res.json();
+    state.currentTape = d;
+    state.tapePeriod = period;
+    state.tapeLimit = limit;
     renderTape(d);
   } catch (e) { body.innerHTML = `<div class="temp-empty">盘口拆解暂不可用</div>`; }
 }
 function renderTape(d) {
-  const body = $('tapeBody'), chip = $('tapeChip');
+  const body = $('tapeBody'), chip = $('tapeChip'), btn = $('tapeChartBtn');
   if (!body) return;
-  if (!d.available) { body.innerHTML = `<div class="empty-hint">${escHtml(d.reason || '暂不可用')}</div>`; if (chip) chip.textContent=''; return; }
+  if (!d.available) { body.innerHTML = `<div class="empty-hint">${escHtml(d.reason || '暂不可用')}</div>`; if (chip) chip.textContent=''; if (btn) btn.hidden=true; return; }
+  if (btn) btn.hidden = false;
   const va = d.value_area, ch = d.chips, pr = d.pressure, st = d.stops;
   if (chip) { chip.textContent = `价值区 ${va.val}–${va.vah}`; chip.className = 'hd-chip info'; }
   const bar = (label, pct, cls) => `<div class="tape-row"><span>${label}</span><div class="tape-bar"><i class="${cls}" style="width:${Math.min(100, pct)}%"></i></div><b>${pct.toFixed(1)}%</b></div>`;
@@ -8863,8 +8869,124 @@ function renderTape(d) {
     ${bar('主动买压', pr.buy_pct, 'up')}
     ${bar('主动卖压', pr.sell_pct, 'down')}
     ${wallsHtml}
-    <div class="desk-note">${(d.lines || []).map(escHtml).join('<br>')}</div>
+    <div class="desk-note tape-note-click" id="tapeNoteClick" title="点击在K线图上用价位线直观查看">${(d.lines || []).map(escHtml).join('<br>')}<br><span style="color:#7dd3fc">📈 点击此处或右上角「划线看K线」，在K线图上直观查看价值区与止损带</span></div>
     <div class="desk-foot">${escHtml(d.disclaimer)}</div>`;
+  const noteEl = $('tapeNoteClick');
+  if (noteEl) noteEl.addEventListener('click', () => openTapeKline(d));
+}
+
+// 盘口结构 → 弹窗 K 线: 用水平价位线标注价值区 VAL/VAH/POC、现价、上下止损带与整数关口
+let tapeChart = null;
+async function openTapeKline(d) {
+  const modal = $('idxModal');
+  if (!modal || !d || !d.available || !state.selectedContract) return;
+  const sym = state.selectedContract.symbol;
+  const nm = state.selectedContract.name || sym;
+  const va = d.value_area || {}, st = d.stops || {};
+  const fmt = v => (v == null || !isFinite(Number(v))) ? '—' : Number(v).toLocaleString();
+  const period = state.tapePeriod || 'daily';
+  const limit = state.tapeLimit || 240;
+
+  modal.hidden = false;
+  $('idxModalName').textContent = `${nm} ${sym} · 盘口价位线`;
+  $('idxModalIcon').textContent = '🔍';
+  $('idxModalMeta').innerHTML = '<span class="idx-loading">正在加载K线与盘口价位标注…</span>';
+  $('idxModalFoot').innerHTML = '';
+  if (tapeChart) { try { tapeChart.remove(); } catch (e) {} tapeChart = null; }
+  if (signalKlineChart) { try { signalKlineChart.remove(); } catch (e) {} signalKlineChart = null; }
+  if (idxModalChart) { try { idxModalChart.remove(); } catch (e) {} idxModalChart = null; }
+
+  const pTag = period === 'daily' ? '日K' : `${period}分钟K`;
+  const headDesc =
+    `<span class="idx-meta-name">${escHtml(nm)} ${escHtml(sym)} · 盘口结构代理</span>` +
+    `<span class="idx-sig-badge">${pTag} · 盘口结构</span>` +
+    `<span class="idx-meta-n">POC ${fmt(va.poc)} · 价值区 ${fmt(va.val)}~${fmt(va.vah)}</span>` +
+    `<span class="idx-meta-n">止损带 ${fmt(st.down)} / ${fmt(st.up)}</span>` +
+    `<div class="idx-sig-desc">紫虚线=价值区上下沿 · 紫点线=POC · 蓝线=现价 · 红/绿线=上下止损带 · 橙虚线=整数关口</div>`;
+  $('idxModalMeta').innerHTML = headDesc;
+
+  const draw = async (p, lim) => {
+    const box = $('idxModalChart');
+    const res = await fetch(`/api/bars?symbol=${encodeURIComponent(sym)}&period=${encodeURIComponent(p)}&limit=${lim}`, { cache: 'no-store' });
+    const r = await res.json();
+    const bars = r.bars || [];
+    if (!bars.length) throw new Error('暂无该合约K线数据');
+    const minute = p !== 'daily';
+    const toTime = t => {
+      const str = String(t || '');
+      if (!minute) return str.slice(0, 10);
+      const ms = Date.parse(str.slice(0, 19).replace(' ', 'T'));
+      return isFinite(ms) ? Math.floor(ms / 1000) : null;
+    };
+    const candles = bars.map(b => ({
+      time: toTime(b.time), open: +b.open, high: +b.high, low: +b.low, close: +b.close,
+    })).filter(x => x.time != null && [x.open, x.high, x.low, x.close].every(v => isFinite(v)))
+      .sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+    if (!candles.length) throw new Error('K线数据无效');
+    const last = candles[candles.length - 1].close;
+    const prev = candles.length > 1 ? candles[candles.length - 2].close : last;
+    const chg = prev ? (last - prev) / prev * 100 : 0;
+    const cls = chg >= 0 ? 'dir-bull' : 'dir-bear';
+    $('idxModalMeta').innerHTML = headDesc +
+      `<span class="idx-meta-price ${cls}">${Number(last).toLocaleString()}</span>` +
+      `<span class="idx-meta-chg ${cls}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%（较前一根）</span>`;
+
+    tapeChart = createChart(box, {
+      width: box.clientWidth || 640, height: Math.max(300, Math.min(460, window.innerHeight * 0.52)),
+      layout: { background: { type: ColorType.Solid, color: '#0d1424' }, textColor: '#93a4c4', fontSize: 11 },
+      grid: { vertLines: { color: 'rgba(99,132,196,.08)' }, horzLines: { color: 'rgba(99,132,196,.08)' } },
+      rightPriceScale: { borderColor: 'rgba(99,132,196,.22)' },
+      timeScale: { borderColor: 'rgba(99,132,196,.22)', timeVisible: minute, secondsVisible: false, rightOffset: 4, barSpacing: 8, minBarSpacing: 1 },
+      crosshair: { vertLine: { color: '#58a6ff', width: 1, style: 3 }, horzLine: { color: '#58a6ff', width: 1, style: 3 } },
+    });
+    const series = tapeChart.addCandlestickSeries({
+      upColor: '#f85149', downColor: '#3fb950', borderVisible: false,
+      wickUpColor: '#f85149', wickDownColor: '#3fb950',
+    });
+    series.setData(candles);
+    const mkLine = (price, color, title, style) => {
+      if (price == null || !isFinite(Number(price))) return;
+      try {
+        series.createPriceLine({ price: Number(price), color, lineWidth: 1,
+          lineStyle: style, axisLabelVisible: true, title });
+      } catch (e) {}
+    };
+    // 价值区(70% 成交量区间)上下沿 + POC 密集价
+    mkLine(va.vah, '#a78bfa', '价值区上沿', 2);
+    mkLine(va.val, '#a78bfa', '价值区下沿', 2);
+    mkLine(va.poc, '#c4b5fd', 'POC', 1);
+    // 现价
+    mkLine(d.price, '#58a6ff', '现价', 0);
+    // 上下止损估算带 + 整数关口
+    mkLine(st.up, '#f85149', '空头止损带', 0);
+    mkLine(st.down, '#3fb950', '多头止损带', 0);
+    mkLine(st.round_up, '#f59e0b', '整数关口', 3);
+    mkLine(st.round_dn, '#f59e0b', '整数关口', 3);
+    tapeChart.timeScale().fitContent();
+    const pTagNow = p === 'daily' ? '日K' : `${p}分钟K`;
+    const periods = [...new Set([period, 'daily', '60', '5'])].slice(0, 4);
+    const pName = x => x === 'daily' ? '日K' : `${x}分钟`;
+    const periodSwitch = periods.map(x => `<button class="idx-period-btn ${x === p ? 'on' : ''}" data-p="${x}">${pName(x)}</button>`).join('');
+    const explain = `<div class="plan-explain"><div class="plan-explain-title">价位线解读 <span style="font-weight:400;color:var(--text3)">· 基于 K 线与期权持仓估算，非真实五档/逐笔挂单</span></div>` +
+      (d.lines || []).map(t => `<div class="plan-row">${escHtml(t)}</div>`).join('') +
+      `<div class="plan-hint">${escHtml(d.disclaimer || '')}</div></div>`;
+    $('idxModalFoot').innerHTML =
+      `<span class="idx-foot-note">${pTagNow} · 紫虚线=价值区 · 紫点线=POC · 蓝线=现价 · 红/绿线=止损带 · 橙虚线=整数关口 · 拖动/滚轮查看</span>` +
+      `<span class="idx-period-switch">${periodSwitch}</span>` + explain;
+    $('idxModalFoot').querySelectorAll('.idx-period-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        if (b.classList.contains('on')) return;
+        const np = b.dataset.p;
+        if (tapeChart) { try { tapeChart.remove(); } catch (e) {} tapeChart = null; }
+        draw(np, np === 'daily' ? 180 : 240).catch(e => {
+          $('idxModalMeta').innerHTML = `<span class="idx-err">加载失败: ${escHtml(e.message || '网络错误')}</span>`;
+        });
+      });
+    });
+    requestAnimationFrame(() => { if (tapeChart) tapeChart.timeScale().fitContent(); });
+  };
+  try { await draw(period, period === 'daily' ? 180 : limit); }
+  catch (e) { $('idxModalMeta').innerHTML = `<span class="idx-err">加载失败: ${escHtml(e.message || '网络错误')}</span>`; }
 }
 async function loadSectorPanorama(force = false) {
   const body = $('sectorBody');
@@ -8888,11 +9010,22 @@ function renderSectorPanorama(d) {
   if (!d.available) { body.innerHTML = `<div class="empty-hint">${escHtml(d.reason || '暂不可用')}</div>`; return; }
   const cards = (d.sectors || []).map(s => {
     const cls = s.bias === '偏多' ? 'up' : (s.bias === '偏空' ? 'down' : 'flat');
+    const dirIcon = cls === 'up' ? '▲' : cls === 'down' ? '▼' : '⇄';
     const leaders = (s.leaders || []).map(x => `${escHtml(x.name)} ${x.ret_1w > 0 ? '+' : ''}${x.ret_1w}%`).join('、');
+    const tot = Math.max(1, (s.up || 0) + (s.down || 0));
+    const upPct = Math.round((s.up || 0) / tot * 100), dnPct = 100 - upPct;
+    const ret = Number(s.avg_ret_1w) || 0, money = Number(s.money_7d) || 0;
+    const crowd = Math.max(0, Math.min(100, Number(s.crowd) || 0));
+    const crowdWarn = crowd >= 75 ? ' warn' : '';
     return `<div class="sector-tile ${cls}">
-      <div class="sector-top"><b>${escHtml(s.sector)}</b><span class="sector-bias ${cls}">${escHtml(s.bias)}</span></div>
-      <div class="sector-meta">${s.count} 品种 · 涨 ${s.up} / 跌 ${s.down} · 趋势明确 ${s.trending} · 同向 ${s.crowd}%</div>
-      <div class="sector-meta">1周均涨跌 ${s.avg_ret_1w > 0 ? '+' : ''}${s.avg_ret_1w}% · 7日资金 ${s.money_7d > 0 ? '+' : ''}${s.money_7d}亿</div>
+      <div class="sector-top"><b>${escHtml(s.sector)}</b><span class="sector-bias ${cls}"><span class="sector-dir-icon">${dirIcon}</span>${escHtml(s.bias)}</span></div>
+      <div class="sector-bar-row"><span>涨跌</span><div class="sector-bar"><i class="up" style="width:${upPct}%"></i><i class="down" style="width:${dnPct}%"></i></div><b class="sector-b up">↑${s.up}</b><b class="sector-b down">↓${s.down}</b></div>
+      <div class="sector-bar-row"><span>同向</span><div class="sector-bar"><i class="crowd${crowdWarn}" style="width:${crowd}%"></i></div><b class="sector-b${crowdWarn ? ' warn' : ''}">${crowd}%</b></div>
+      <div class="sector-pills"><span class="sector-pill">📊 ${s.count} 品种</span><span class="sector-pill">📈 趋势明确 ${s.trending}</span></div>
+      <div class="sector-nums">
+        <span class="${ret >= 0 ? 'up' : 'down'}">${ret >= 0 ? '▲' : '▼'} 1周均涨跌 ${ret > 0 ? '+' : ''}${ret}%</span>
+        <span class="${money >= 0 ? 'up' : 'down'}">${money >= 0 ? '▲' : '▼'} 7日资金 ${money > 0 ? '+' : ''}${money}亿</span>
+      </div>
       <div class="sector-lead">领涨：${leaders}</div>
     </div>`;
   }).join('');
@@ -8901,7 +9034,8 @@ function renderSectorPanorama(d) {
   body.innerHTML = `
     <div class="desk-note"><b>${escHtml(d.macro_line)}</b> · 共 ${d.total} 品种 / ${(d.sectors || []).length} 板块 · ${escHtml(d.scan_time || '')}</div>
     ${clusters}
-    <div class="sector-grid">${cards}</div>
+    <div class="sector-rail-hint">← 左右滑动查看全部 ${(d.sectors || []).length} 个板块 →</div>
+    <div class="sector-rail">${cards}</div>
     <div class="desk-foot">${escHtml(d.note)}</div>`;
 }
 async function loadTradeAudit(force = false) {
@@ -8938,3 +9072,4 @@ function renderTradeAudit(d) {
 }
 if ($('sectorRefreshBtn')) $('sectorRefreshBtn').addEventListener('click', () => loadSectorPanorama(true));
 if ($('auditRefreshBtn')) $('auditRefreshBtn').addEventListener('click', () => loadTradeAudit(true));
+if ($('tapeChartBtn')) $('tapeChartBtn').addEventListener('click', () => openTapeKline(state.currentTape));
