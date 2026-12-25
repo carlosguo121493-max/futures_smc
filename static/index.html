@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>期货 SMC + 缠论分析与复盘系统</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/style.css?v=20261225d">
+<link rel="stylesheet" href="/static/css/style.css?v=20261225e">
 </head>
 <body>
 <div class="scanline"></div>
@@ -684,8 +684,21 @@
   </div>
 </div>
 
+<div id="sectorModal" class="idx-modal" hidden>
+  <div class="idx-modal-mask" data-close="1"></div>
+  <div class="idx-modal-box sec-modal-box">
+    <div class="idx-modal-head">
+      <div class="idx-modal-title"><span id="secModalIcon">🗺️</span> <span id="secModalName">板块标的</span></div>
+      <div class="idx-modal-head-actions"><button class="idx-modal-close" data-close="1" title="关闭">×</button></div>
+    </div>
+    <div class="idx-modal-meta" id="secModalMeta"></div>
+    <div class="sec-modal-body" id="secModalBody"></div>
+    <div class="idx-modal-foot" id="secModalFoot"></div>
+  </div>
+</div>
+
 <script src="/static/js/lightweight-charts.min.js"></script>
-<script src="/static/js/app.js?v=20261225d"></script>
+<script src="/static/js/app.js?v=20261225e"></script>
 <script>
 // App 环境标记: 启用底部导航 + 精简顶栏
 (function () {

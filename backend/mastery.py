@@ -84,6 +84,11 @@ def sector_panorama() -> Dict:
             "strength": strength,
             "dir_score": dir_score,
             "gap_market": round(avg_clarity - market_clarity, 1),
+            # 板块内全部标的: 按趋势强度(clarity)降序, 供弹窗按方向/强度排名查看并点击跳转
+            "members": [{"rank": i, "symbol": x["symbol"], "name": x["name"],
+                         "direction": x["direction"], "clarity": x["clarity"],
+                         "ret_1w": x["ret_1w"], "money": x["money"]}
+                        for i, x in enumerate(sorted(rs, key=lambda y: (y["clarity"] or 0), reverse=True), 1)],
             "leaders": [{"name": x["name"], "symbol": x["symbol"], "ret_1w": x["ret_1w"],
                          "clarity": x["clarity"]} for x in rs_ret[:3]],
             "laggards": [{"name": x["name"], "symbol": x["symbol"], "ret_1w": x["ret_1w"]}

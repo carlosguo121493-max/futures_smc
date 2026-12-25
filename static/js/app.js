@@ -4579,7 +4579,13 @@ function indexHistoryMarkup(d) {
 (function initIdxModal() {
   const modal = $('idxModal'); if (!modal) return;
   modal.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', closeIndexChart));
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) closeIndexChart(); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!modal.hidden) closeIndexChart();
+    const sm = $('sectorModal'); if (sm && !sm.hidden) sm.hidden = true;
+  });
+  const secModal = $('sectorModal');
+  if (secModal) secModal.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', () => { secModal.hidden = true; }));
   const hyBtn = $('idxHyBtn'); if (hyBtn) hyBtn.addEventListener('click', onIdxHyBtnClick);
 })();
 
@@ -9170,7 +9176,7 @@ function renderSectorPanorama(d) {
       <div class="sector-rank-list" id="sectorRankList"></div>
       <div class="sector-rank-tip">默认按趋势强度排序，方向见徽章与 ± 分值 · 点击行定位卡片 · 强度 = 趋势度40% + 同向35% + 周涨跌动能25%</div>
     </div>
-    <div class="sector-rail-hint">← 左右滑动查看全部 ${(d.sectors || []).length} 个板块 →</div>
+    <div class="sector-rail-hint">← 左右滑动查看全部 ${(d.sectors || []).length} 个板块 · 点击板块看标的排名 →</div>
     <div class="sector-rail">${cards}</div>
     <div class="desk-foot">${escHtml(d.note)}</div>`;
   renderSectorRankList();
@@ -9185,6 +9191,66 @@ function renderSectorPanorama(d) {
   $('sectorRankList')?.addEventListener('click', e => {
     const row = e.target.closest('.rank-row[data-sector]'); if (!row) return;
     focusSectorTile(row.dataset.sector);
+  });
+  document.querySelectorAll('#sectorBody .sector-tile[data-sector]').forEach(tile => {
+    tile.addEventListener('click', () => openSectorMembers(tile.dataset.sector));
+  });
+}
+// 板块卡片点击 → 弹窗按方向与强度列出板块内标的, 点击标的跳转趋势分析
+let secModalSort = 'strength';
+function openSectorMembers(name) {
+  const d = sectorRankData, modal = $('sectorModal');
+  if (!d || !modal) return;
+  const s = (d.sectors || []).find(x => x.sector === name);
+  if (!s) return;
+  const cls = s.bias === '偏多' ? 'up' : (s.bias === '偏空' ? 'down' : 'flat');
+  const icon = cls === 'up' ? '▲' : cls === 'down' ? '▼' : '⇄';
+  modal.hidden = false;
+  $('secModalIcon').textContent = icon;
+  $('secModalName').textContent = `${s.sector} · 板块标的排名`;
+  $('secModalMeta').innerHTML =
+    `<span class="idx-sig-badge ${cls}">${icon} ${escHtml(s.bias)}</span>` +
+    `<span class="idx-meta-n">${s.count} 品种 · 趋势明确 ${s.trending} · 同向 ${s.crowd}%</span>` +
+    `<span class="idx-meta-n">1周均涨跌 ${s.avg_ret_1w > 0 ? '+' : ''}${s.avg_ret_1w}% · 7日资金 ${s.money_7d > 0 ? '+' : ''}${s.money_7d}亿</span>`;
+  $('secModalFoot').innerHTML =
+    `<span class="idx-foot-note">按方向与趋势强度排名 · 点击任一标的跳转到趋势分析（与扫描页点击一致）</span>` +
+    `<span class="idx-period-switch" id="secSortBtns">` +
+    `<button class="idx-period-btn ${secModalSort === 'strength' ? 'on' : ''}" data-s="strength">按强度</button>` +
+    `<button class="idx-period-btn ${secModalSort === 'up' ? 'on' : ''}" data-s="up">▲ 偏多</button>` +
+    `<button class="idx-period-btn ${secModalSort === 'down' ? 'on' : ''}" data-s="down">▼ 偏空</button>` +
+    `<button class="idx-period-btn ${secModalSort === 'ret' ? 'on' : ''}" data-s="ret">按1周涨跌</button></span>`;
+  $('secSortBtns').querySelectorAll('.idx-period-btn').forEach(b => {
+    b.addEventListener('click', () => { secModalSort = b.dataset.s; openSectorMembers(name); });
+  });
+  renderSecModalList(s);
+}
+function renderSecModalList(s) {
+  const box = $('secModalBody'); if (!box) return;
+  let list = (s.members || []).slice();
+  if (secModalSort === 'up') list = list.filter(x => x.direction === 'up');
+  else if (secModalSort === 'down') list = list.filter(x => x.direction === 'down');
+  else if (secModalSort === 'ret') list.sort((a, b) => (Number(b.ret_1w) || 0) - (Number(a.ret_1w) || 0));
+  else list.sort((a, b) => (Number(b.clarity) || 0) - (Number(a.clarity) || 0));
+  if (!list.length) { box.innerHTML = '<div class="pa-none">当前方向下暂无标的</div>'; return; }
+  const dirCn = d => d === 'up' ? '▲偏多' : (d === 'down' ? '▼偏空' : '⇄震荡');
+  const dirCls = d => d === 'up' ? 'up' : (d === 'down' ? 'down' : 'flat');
+  box.innerHTML = `<div class="sec-mem-head"><span>排名</span><span>标的 / 方向</span><span>趋势强度</span><span>1周涨跌</span><span>7日资金</span></div>` +
+    list.map((x, i) => {
+      const cl = Number(x.clarity) || 0, ret = Number(x.ret_1w) || 0, money = Number(x.money) || 0;
+      const dc = dirCls(x.direction);
+      return `<div class="sec-mem-row" data-symbol="${escHtml(x.symbol)}" data-name="${escHtml(x.name)}">
+        <span class="sec-mem-rank">${i + 1}</span>
+        <span class="sec-mem-name"><b>${escHtml(x.name)}</b><i>${escHtml(x.symbol)}</i><span class="sec-mem-dir ${dc}">${dirCn(x.direction)}</span></span>
+        <span class="sec-mem-bar"><span class="sec-mem-track"><i class="${dc}" style="width:${Math.max(2, Math.min(100, cl))}%"></i></span><b>${cl.toFixed(0)}</b></span>
+        <span class="${ret >= 0 ? 'up' : 'down'}">${ret > 0 ? '+' : ''}${ret}%</span>
+        <span class="${money >= 0 ? 'up' : 'down'}">${money > 0 ? '+' : ''}${money}亿</span>
+      </div>`;
+    }).join('');
+  box.querySelectorAll('.sec-mem-row').forEach(row => {
+    row.addEventListener('click', () => {
+      $('sectorModal').hidden = true;
+      jumpToVarietyMain(row.dataset.symbol, row.dataset.name);
+    });
   });
 }
 function renderSectorRankList() {
