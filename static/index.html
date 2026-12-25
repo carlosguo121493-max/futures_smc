@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>期货 SMC + 缠论分析与复盘系统</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/style.css?v=20261225c">
+<link rel="stylesheet" href="/static/css/style.css?v=20261225d">
 </head>
 <body>
 <div class="scanline"></div>
@@ -101,11 +101,14 @@
     <div class="macro-card desk-card" id="decisionCard">
       <div class="card-head"><span class="card-icon">🎯</span> 拍板 · 逆向推演 · 风控纪律
         <span class="hd-chip" id="decisionChip"></span>
+        <button class="tape-chart-btn" id="priceAlertBtn" title="设置目标价/证伪价到价提醒">🔔 到价提醒</button>
+        <button class="tape-chart-btn" id="decisionChartBtn" title="在K线图上用价位线直观标注入场/证伪/目标">📈 划线看K线</button>
         <span class="gap-sub" id="decisionSub">果断拍板 / 证据强度 / 错了怎么办 / 仓位纪律</span>
       </div>
       <div class="card-body" id="decisionBody">
         <div class="empty-hint">分析后自动给出唯一动作、"不做"清单、证据强度、反向剧本与风控档位</div>
       </div>
+      <div class="price-alert-panel" id="priceAlertPanel" hidden></div>
     </div>
 
     <div class="macro-card tape-card" id="tapeCard">
@@ -682,7 +685,7 @@
 </div>
 
 <script src="/static/js/lightweight-charts.min.js"></script>
-<script src="/static/js/app.js?v=20261225c"></script>
+<script src="/static/js/app.js?v=20261225d"></script>
 <script>
 // App 环境标记: 启用底部导航 + 精简顶栏
 (function () {

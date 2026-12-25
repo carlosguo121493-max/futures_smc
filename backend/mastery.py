@@ -341,6 +341,16 @@ def decision(symbol: str, name: str = "", period: str = "daily", limit: int = 24
                        f"盈亏比 {rr}，{action_cn}" if len(good) == 1 else
                        "入场质量或盈亏比未同时达标，按纪律不站队，等结构/位置更清晰"),
         },
+        # 弹窗 K 线价位标注用的结构化价位(均为历史统计参考, 非预测)
+        "levels": {
+            "current": round(last, 2), "entry": round(entry_p, 2),
+            "stop": round(stop_p, 2), "target": round(target_p, 2),
+            "poc": round(float(piv["poc"]), 2) if piv.get("poc") else None,
+            "swing_high": round(float(piv["high"]), 2) if piv.get("high") else None,
+            "swing_low": round(float(piv["low"]), 2) if piv.get("low") else None,
+            "reverse_target": round(float(reverse_target), 2) if reverse_target is not None else None,
+            "hist_high": round(hist_hi, 2), "hist_low": round(hist_lo, 2), "hist_pos": hist_pos,
+        },
         "evidence": {
             "score": evidence, "label": evidence_cn, "loaded": loaded, "gate_bias": gate_bias, "conflict": conflict,
             "agree": agree, "unclear": unclears,

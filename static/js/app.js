@@ -4468,6 +4468,7 @@ function closeIndexChart() {
   if (typeof signalKlineChart !== 'undefined' && signalKlineChart) { try { signalKlineChart.remove(); } catch (e) {} signalKlineChart = null; }
   if (typeof tapeChart !== 'undefined' && tapeChart) { try { tapeChart.remove(); } catch (e) {} tapeChart = null; }
   if (typeof readinessChart !== 'undefined' && readinessChart) { try { readinessChart.remove(); } catch (e) {} readinessChart = null; }
+  if (typeof decisionChart !== 'undefined' && decisionChart) { try { decisionChart.remove(); } catch (e) {} decisionChart = null; }
   if (typeof hyModalChart !== 'undefined' && hyModalChart) { try { hyModalChart.remove(); } catch (e) {} hyModalChart = null; }
 }
 
@@ -8784,8 +8785,12 @@ async function loadDecision(silent = false) {
 }
 function renderDecision(d) {
   const body = $('decisionBody'), chip = $('decisionChip');
+  const chartBtn = $('decisionChartBtn'), alertBtn = $('priceAlertBtn');
   if (!body) return;
-  if (!d.available) { body.innerHTML = `<div class="empty-hint">${escHtml(d.reason || '暂不可用')}</div>`; if (chip) chip.textContent=''; return; }
+  state.currentDecision = d;
+  if (!d.available) { body.innerHTML = `<div class="empty-hint">${escHtml(d.reason || '暂不可用')}</div>`; if (chip) chip.textContent=''; if (chartBtn) chartBtn.hidden = true; if (alertBtn) alertBtn.hidden = true; return; }
+  if (chartBtn) chartBtn.hidden = false;
+  if (alertBtn) alertBtn.hidden = false;
   const a = d.decision, ev = d.evidence, ct = d.contrarian, rk = d.risk;
   const actCls = a.action === 'long' ? 'up' : (a.action === 'short' ? 'down' : 'flat');
   if (chip) { chip.textContent = a.action_cn; chip.className = 'hd-chip ' + actCls; }
@@ -8802,6 +8807,7 @@ function renderDecision(d) {
     <div class="desk-kpis">
       ${kpi('入场触发', a.entry)}${kpi('证伪价', a.stop, 'down')}${kpi('第一目标', a.target, 'up')}${kpi('盈亏比', a.rr)}
     </div>
+    <div class="desk-note decision-kline-link" id="decisionKlineLink" title="点击在K线图上用价位线直观查看">📈 点击在K线图上标注入场触发 / 证伪价 / 第一目标 / 反手量度目标 · <span style="color:#7dd3fc">可一键设到价提醒</span></div>
     <div class="desk-sec">证据强度 · 量化建模 <span class="desk-ev ${ev.score >= 75 ? 'up' : ev.score >= 50 ? '' : 'warn'}">${ev.score} / 100 · ${escHtml(ev.label)}</span></div>
     <div class="desk-note">已加载 ${ev.loaded}/12 模块 · 总闸 ${escHtml(ev.gate_bias || '—')} · 同向 ${ev.agree} · 方向不清 ${ev.unclear}；${escHtml(ev.note)}</div>
     ${ev.conflict ? `<div class="desk-flag">⚠ ${escHtml(ev.conflict)}</div>` : ''}
@@ -8820,7 +8826,118 @@ function renderDecision(d) {
       <div><b>风险预算与纪律</b><ul>${rules}</ul></div>
     </div>
     <div class="desk-foot">${escHtml(d.note)}</div>`;
+  const link = $('decisionKlineLink');
+  if (link) link.addEventListener('click', () => openDecisionKline(d));
 }
+
+// 拍板 → 弹窗 K 线: 用水平价位线标注入场触发/证伪价/第一目标/现价/反手目标/摆动高低
+let decisionChart = null;
+async function openDecisionKline(d) {
+  const modal = $('idxModal');
+  if (!modal || !d || !d.available || !state.selectedContract) return;
+  const sym = state.selectedContract.symbol, nm = state.selectedContract.name || sym;
+  const a = d.decision || {}, lv = d.levels || {};
+  const fmt = v => (v == null || !isFinite(Number(v))) ? '—' : Number(v).toLocaleString();
+  const period = document.querySelector('#periodGroup button.active')?.dataset.period || 'daily';
+  const limit = parseInt($('barLimit').value) || 240;
+  modal.hidden = false;
+  $('idxModalName').textContent = `${nm} ${sym} · 拍板价位线`;
+  $('idxModalIcon').textContent = '🎯';
+  $('idxModalMeta').innerHTML = '<span class="idx-loading">正在加载K线与拍板价位标注…</span>';
+  $('idxModalFoot').innerHTML = '';
+  if (decisionChart) { try { decisionChart.remove(); } catch (e) {} decisionChart = null; }
+  if (tapeChart) { try { tapeChart.remove(); } catch (e) {} tapeChart = null; }
+  if (signalKlineChart) { try { signalKlineChart.remove(); } catch (e) {} signalKlineChart = null; }
+  if (idxModalChart) { try { idxModalChart.remove(); } catch (e) {} idxModalChart = null; }
+  if (readinessChart) { try { readinessChart.remove(); } catch (e) {} readinessChart = null; }
+  if (hyModalChart) { try { hyModalChart.remove(); } catch (e) {} hyModalChart = null; }
+  const headDesc =
+    `<span class="idx-meta-name">${escHtml(nm)} ${escHtml(sym)} · ${escHtml(a.action_cn || '')}</span>` +
+    `<span class="idx-sig-badge">入场 ${fmt(a.entry)} · 证伪 ${fmt(a.stop)} · 目标 ${fmt(a.target)}</span>` +
+    `<div class="idx-sig-desc">蓝线=现价 · 青线=入场触发 · 红线=证伪价/止损 · 绿线=第一目标 · 橙虚线=反手量度目标 · 紫虚线=摆动高低/POC</div>`;
+  $('idxModalMeta').innerHTML = headDesc;
+  const draw = async (p, lim) => {
+    const box = $('idxModalChart');
+    const res = await fetch(`/api/bars?symbol=${encodeURIComponent(sym)}&period=${encodeURIComponent(p)}&limit=${lim}`, { cache: 'no-store' });
+    const r = await res.json();
+    const bars = r.bars || [];
+    if (!bars.length) throw new Error('暂无该合约K线数据');
+    const minute = p !== 'daily';
+    const toTime = t => {
+      const str = String(t || '');
+      if (!minute) return str.slice(0, 10);
+      const ms = Date.parse(str.slice(0, 19).replace(' ', 'T'));
+      return isFinite(ms) ? Math.floor(ms / 1000) : null;
+    };
+    const candles = bars.map(b => ({
+      time: toTime(b.time), open: +b.open, high: +b.high, low: +b.low, close: +b.close,
+    })).filter(x => x.time != null && [x.open, x.high, x.low, x.close].every(v => isFinite(v)))
+      .sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+    if (!candles.length) throw new Error('K线数据无效');
+    const last = candles[candles.length - 1].close;
+    const prev = candles.length > 1 ? candles[candles.length - 2].close : last;
+    const chg = prev ? (last - prev) / prev * 100 : 0;
+    const cls = chg >= 0 ? 'dir-bull' : 'dir-bear';
+    $('idxModalMeta').innerHTML = headDesc +
+      `<span class="idx-meta-price ${cls}">${Number(last).toLocaleString()}</span>` +
+      `<span class="idx-meta-chg ${cls}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%（较前一根）</span>`;
+    decisionChart = createChart(box, {
+      width: box.clientWidth || 640, height: Math.max(300, Math.min(460, window.innerHeight * 0.52)),
+      layout: { background: { type: ColorType.Solid, color: '#0d1424' }, textColor: '#93a4c4', fontSize: 11 },
+      grid: { vertLines: { color: 'rgba(99,132,196,.08)' }, horzLines: { color: 'rgba(99,132,196,.08)' } },
+      rightPriceScale: { borderColor: 'rgba(99,132,196,.22)' },
+      timeScale: { borderColor: 'rgba(99,132,196,.22)', timeVisible: minute, secondsVisible: false, rightOffset: 4, barSpacing: 8, minBarSpacing: 1 },
+      crosshair: { vertLine: { color: '#58a6ff', width: 1, style: 3 }, horzLine: { color: '#58a6ff', width: 1, style: 3 } },
+    });
+    const series = decisionChart.addCandlestickSeries({
+      upColor: '#f85149', downColor: '#3fb950', borderVisible: false,
+      wickUpColor: '#f85149', wickDownColor: '#3fb950',
+    });
+    series.setData(candles);
+    const mkLine = (price, color, title, style) => {
+      if (price == null || !isFinite(Number(price))) return;
+      try { series.createPriceLine({ price: Number(price), color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title }); }
+      catch (e) {}
+    };
+    mkLine(lv.current, '#58a6ff', '现价', 0);
+    mkLine(a.entry, '#22d3ee', '入场触发', 0);
+    mkLine(a.stop, '#f85149', '证伪价/止损', 0);
+    mkLine(a.target, '#3fb950', '第一目标', 0);
+    mkLine(lv.reverse_target, '#f59e0b', '反手量度目标', 3);
+    mkLine(lv.swing_high, '#a78bfa', '摆动高点', 2);
+    mkLine(lv.swing_low, '#a78bfa', '摆动低点', 2);
+    mkLine(lv.poc, '#c4b5fd', 'POC', 1);
+    decisionChart.timeScale().fitContent();
+    const pTagNow = p === 'daily' ? '日K' : `${p}分钟K`;
+    const periods = [...new Set([period, 'daily', '60', '5'])].slice(0, 4);
+    const pName = x => x === 'daily' ? '日K' : `${x}分钟`;
+    const periodSwitch = periods.map(x => `<button class="idx-period-btn ${x === p ? 'on' : ''}" data-p="${x}">${pName(x)}</button>`).join('');
+    const explain = `<div class="plan-explain"><div class="plan-explain-title">拍板价位解读 <span style="font-weight:400;color:var(--text3)">· 基于入场体检与 K 线结构的历史统计，非预测</span></div>` +
+      `<div class="plan-row">动作：${escHtml(a.action_cn || '')} · ${escHtml(a.reason || '')}</div>` +
+      `<div class="plan-row">入场触发 ${fmt(a.entry)} · 证伪价 ${fmt(a.stop)} · 第一目标 ${fmt(a.target)} · 盈亏比 ${a.rr} · 现价 ${fmt(lv.current)}</div>` +
+      (lv.reverse_target != null ? `<div class="plan-row">反手量度目标 ${fmt(lv.reverse_target)}（主判断被证伪后的纪律预案）</div>` : '') +
+      `<div class="plan-row">近 3 年区间 ${fmt(lv.hist_low)} ~ ${fmt(lv.hist_high)} · 当前分位 ${lv.hist_pos}%</div>` +
+      `<div class="plan-row" style="color:#7dd3fc">🔔 点「到价提醒」可盯第一目标 / 证伪价，触及即通知</div>` +
+      `<div class="plan-hint">${escHtml(d.note || '')}</div></div>`;
+    $('idxModalFoot').innerHTML =
+      `<span class="idx-foot-note">${pTagNow} · 蓝=现价 · 青=入场 · 红=证伪 · 绿=目标 · 橙=反手量度 · 紫=摆动/POC · 拖动/滚轮查看</span>` +
+      `<span class="idx-period-switch">${periodSwitch}</span>` + explain;
+    $('idxModalFoot').querySelectorAll('.idx-period-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        if (b.classList.contains('on')) return;
+        const np = b.dataset.p;
+        if (decisionChart) { try { decisionChart.remove(); } catch (e) {} decisionChart = null; }
+        draw(np, np === 'daily' ? 180 : 240).catch(e => {
+          $('idxModalMeta').innerHTML = `<span class="idx-err">加载失败: ${escHtml(e.message || '网络错误')}</span>`;
+        });
+      });
+    });
+    requestAnimationFrame(() => { if (decisionChart) decisionChart.timeScale().fitContent(); });
+  };
+  try { await draw(period, period === 'daily' ? 180 : limit); }
+  catch (e) { $('idxModalMeta').innerHTML = `<span class="idx-err">加载失败: ${escHtml(e.message || '网络错误')}</span>`; }
+}
+
 async function loadTape() {
   const body = $('tapeBody');
   if (!body || !state.selectedContract) return;
@@ -9140,3 +9257,139 @@ function renderTradeAudit(d) {
 if ($('sectorRefreshBtn')) $('sectorRefreshBtn').addEventListener('click', () => loadSectorPanorama(true));
 if ($('auditRefreshBtn')) $('auditRefreshBtn').addEventListener('click', () => loadTradeAudit(true));
 if ($('tapeChartBtn')) $('tapeChartBtn').addEventListener('click', () => openTapeKline(state.currentTape));
+
+// ==================== 拍板 → 到价提醒（目标价 / 证伪价 / 自定义） ====================
+const PA_KEY = 'futures_price_alerts_v1';
+let priceAlerts = [];
+try { priceAlerts = JSON.parse(localStorage.getItem(PA_KEY) || '[]') || []; } catch (e) { priceAlerts = []; }
+let __paBusy = false;
+function _paSave() { try { localStorage.setItem(PA_KEY, JSON.stringify(priceAlerts)); } catch (e) {} }
+function _paOp(target, cur) { return Number(target) >= Number(cur) ? 'gte' : 'lte'; }
+function _paAdd(symbol, name, price, op, label) {
+  const p = Number(price);
+  if (!symbol || !isFinite(p) || p <= 0) return false;
+  const dup = priceAlerts.find(x => x.symbol === symbol && Number(x.price) === p && x.op === op && !x.triggered);
+  if (dup) return false;
+  priceAlerts.push({ id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    symbol, name: name || symbol, price: p, op: op || 'gte', label: label || '到价',
+    triggered: false, created: new Date().toISOString() });
+  _paSave();
+  return true;
+}
+async function _paRequestNotif() {
+  if (!('Notification' in window)) return 'unsupported';
+  if (Notification.permission === 'granted') return 'granted';
+  try { return await Notification.requestPermission(); } catch (e) { return 'denied'; }
+}
+function _paFire(a, quote) {
+  const opTxt = a.op === 'gte' ? '≥' : '≤';
+  const title = `🔔 到价提醒 · ${a.name} ${a.symbol}`;
+  const body = `${a.label} ${opTxt} ${a.price} 已触及（现价 ${quote.price}，${quote.time || ''}）`;
+  try { if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body }); } catch (e) {}
+  try { toast(`${title} ${body}`, 'success'); } catch (e) {}
+  try { if (window.AndroidPlan && typeof window.AndroidPlan.notifyPrice === 'function') window.AndroidPlan.notifyPrice(JSON.stringify({ title, body })); } catch (e) {}
+}
+async function _paCheck(silent = true) {
+  if (__paBusy) return;
+  const pending = priceAlerts.filter(x => !x.triggered);
+  if (!pending.length) return;
+  __paBusy = true;
+  try {
+    const bySym = {};
+    pending.forEach(x => { bySym[x.symbol] = true; });
+    const quotes = {};
+    for (const sym of Object.keys(bySym)) {
+      try {
+        const res = await fetch(`/api/quote?symbol=${encodeURIComponent(sym)}`, { cache: 'no-store' });
+        const q = await res.json();
+        if (q && isFinite(Number(q.price))) quotes[sym] = q;
+      } catch (e) {}
+    }
+    let hit = 0;
+    pending.forEach(x => {
+      const q = quotes[x.symbol]; if (!q) return;
+      const price = Number(q.price);
+      const ok = x.op === 'gte' ? price >= Number(x.price) : price <= Number(x.price);
+      if (ok) { x.triggered = true; x.hit_price = price; x.hit_time = new Date().toISOString(); _paFire(x, q); hit++; }
+    });
+    if (hit) { _paSave(); if (!silent) toast(`已触发 ${hit} 条到价提醒`); renderPriceAlertPanel(); }
+  } finally { __paBusy = false; }
+}
+function openPriceAlert() {
+  const panel = $('priceAlertPanel'); if (!panel) return;
+  panel.hidden = !panel.hidden;
+  if (!panel.hidden) renderPriceAlertPanel();
+}
+function renderPriceAlertPanel() {
+  const panel = $('priceAlertPanel');
+  if (!panel || panel.hidden) return;
+  const d = state.currentDecision, a = d && d.available ? d.decision : null;
+  const cur = d && d.levels ? Number(d.levels.current) : null;
+  const sym = state.selectedContract ? state.selectedContract.symbol : '';
+  const nm = state.selectedContract ? state.selectedContract.name : '';
+  const quick = (a && sym) ? `<div class="pa-quick">
+    <div class="pa-quick-title">一键盯当前拍板（${escHtml(nm)} ${escHtml(sym)} · 现价 ${cur ?? '—'}）</div>
+    <div class="pa-quick-btns">
+      <button class="pa-add-btn target" data-k="target" data-price="${a.target}" data-label="第一目标">🎯 第一目标 ${a.target}</button>
+      <button class="pa-add-btn stop" data-k="stop" data-price="${a.stop}" data-label="证伪价">🛑 证伪价 ${a.stop}</button>
+      <button class="pa-add-btn entry" data-k="entry" data-price="${a.entry}" data-label="入场触发">📍 入场触发 ${a.entry}</button>
+    </div></div>` : '';
+  const rows = priceAlerts.slice().reverse().map(x => `<div class="pa-row ${x.triggered ? 'done' : ''}">
+    <div class="pa-row-main"><b>${escHtml(x.name)} ${escHtml(x.symbol)}</b>
+      <span class="pa-tag">${escHtml(x.label)} ${x.op === 'gte' ? '≥' : '≤'} ${x.price}</span></div>
+    <div class="pa-row-sub">${x.triggered ? `✅ 已触发（${x.hit_price ?? '—'} · ${(x.hit_time || '').slice(5, 16).replace('T', ' ')}）` : '⏳ 盯价中 · 页面打开时每 20 秒检查'}
+      <button class="pa-del" data-id="${escHtml(x.id)}" title="删除该提醒">✕</button></div></div>`).join('');
+  const notif = ('Notification' in window)
+    ? (Notification.permission === 'granted' ? '<span class="pa-notif ok">✓ 系统通知已开启</span>'
+      : `<button class="pa-notif-btn" id="paNotifBtn">开启系统通知</button>`)
+    : '<span class="pa-notif warn">当前环境不支持系统通知</span>';
+  panel.innerHTML = `
+    <div class="pa-head"><b>🔔 到价提醒</b><button class="prm-close" title="关闭">✕</button></div>
+    <div class="pa-status">${notif} <span class="pa-tip">页面保持打开时实时盯价；关闭页面后无法后台通知，App 内需原生到价推送支持</span></div>
+    ${quick}
+    <div class="pa-custom"><input type="number" step="any" id="paPriceInput" placeholder="自定义价位" aria-label="自定义价位">
+      <select id="paOpInput" aria-label="触发条件"><option value="gte">涨到 ≥</option><option value="lte">跌到 ≤</option></select>
+      <button class="btn-mini" id="paCustomAdd">添加</button></div>
+    <div class="pa-list">${rows || '<div class="pa-none">还没有到价提醒，点上方一键盯目标价/证伪价，或自定义价位</div>'}</div>
+    <div class="pa-foot"><span>共 ${priceAlerts.length} 条 · 已触发 ${priceAlerts.filter(x => x.triggered).length} 条</span>
+      <button class="pa-clear" id="paClearDone">清除已触发</button></div>`;
+  panel.querySelector('.prm-close').addEventListener('click', () => { panel.hidden = true; });
+  const nb = $('paNotifBtn');
+  if (nb) nb.addEventListener('click', async () => {
+    const r = await _paRequestNotif();
+    if (r === 'granted') toast('系统通知已开启，到价时会弹出通知');
+    else if (r === 'unsupported') toast('当前环境不支持系统通知，仍会在页面内弹提醒', '');
+    else toast('未获通知权限，仍会在页面内弹提醒', '');
+    renderPriceAlertPanel();
+  });
+  panel.querySelectorAll('.pa-add-btn').forEach(b => b.addEventListener('click', () => {
+    const price = Number(b.dataset.price);
+    if (!sym || !isFinite(price)) return;
+    const op = cur != null ? _paOp(price, cur) : 'gte';
+    const ok = _paAdd(sym, nm, price, op, b.dataset.label);
+    toast(ok ? `已设置：${nm} ${b.dataset.label} ${op === 'gte' ? '≥' : '≤'} ${price}` : '该提醒已存在', ok ? 'success' : '');
+    renderPriceAlertPanel(); _paCheck();
+  }));
+  $('paCustomAdd')?.addEventListener('click', () => {
+    const inp = $('paPriceInput'), op = $('paOpInput')?.value || 'gte';
+    const price = Number(inp && inp.value);
+    if (!sym || !isFinite(price) || price <= 0) { toast('请先选品种并输入有效价位', 'error'); return; }
+    const ok = _paAdd(sym, nm, price, op, '自定义价位');
+    toast(ok ? `已设置：${nm} ${op === 'gte' ? '涨到 ≥' : '跌到 ≤'} ${price}` : '该提醒已存在', ok ? 'success' : '');
+    if (ok && inp) inp.value = '';
+    renderPriceAlertPanel(); _paCheck();
+  });
+  panel.querySelectorAll('.pa-del').forEach(b => b.addEventListener('click', () => {
+    priceAlerts = priceAlerts.filter(x => String(x.id) !== String(b.dataset.id));
+    _paSave(); renderPriceAlertPanel();
+  }));
+  $('paClearDone')?.addEventListener('click', () => {
+    priceAlerts = priceAlerts.filter(x => !x.triggered);
+    _paSave(); renderPriceAlertPanel(); toast('已清除已触发的提醒');
+  });
+}
+if ($('decisionChartBtn')) $('decisionChartBtn').addEventListener('click', () => openDecisionKline(state.currentDecision));
+if ($('priceAlertBtn')) $('priceAlertBtn').addEventListener('click', openPriceAlert);
+// 页面打开期间每 20 秒检查一次到价; 切回前台立即检查
+setInterval(() => { if (document.visibilityState === 'visible') _paCheck(); }, 20000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') _paCheck(); });

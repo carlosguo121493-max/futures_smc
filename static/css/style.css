@@ -3205,3 +3205,37 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
 .sector-rank-tip{font-size:8px;color:var(--text3);margin-top:5px;line-height:1.4}
 @keyframes sectorFlash{0%,100%{box-shadow:0 0 0 0 rgba(56,189,248,0)}35%{box-shadow:0 0 0 3px rgba(56,189,248,.75);background:rgba(56,189,248,.14)}}
 .sector-tile.sector-flash{animation:sectorFlash 1.5s ease}
+/* ============ 拍板 K 线入口 + 到价提醒面板 ============ */
+.decision-kline-link{cursor:pointer;border-bottom:1px dashed rgba(56,189,248,.4);margin:5px 0 7px}
+.decision-kline-link:hover{color:#bae6fd}
+.price-alert-panel{margin:0 14px 12px;padding:10px 12px;border-radius:9px;background:rgba(8,13,24,.75);border:1px solid rgba(251,191,36,.35)}
+.price-alert-panel[hidden]{display:none}
+.pa-head{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#e6f2ff;margin-bottom:6px}
+.pa-status{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:8px}
+.pa-notif{font-size:8.8px;padding:2px 7px;border-radius:6px}.pa-notif.ok{color:#8ff0cf;background:rgba(46,230,168,.14)}
+.pa-notif.warn{color:#fde68a;background:rgba(251,191,36,.12)}
+.pa-notif-btn{font-size:8.8px;padding:2px 8px;border-radius:6px;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.14);color:#fde68a;cursor:pointer}
+.pa-tip{font-size:8.4px;color:var(--text3);line-height:1.4}
+.pa-quick{margin-bottom:8px}
+.pa-quick-title{font-size:9px;color:var(--text2);margin-bottom:5px}
+.pa-quick-btns{display:flex;flex-wrap:wrap;gap:5px}
+.pa-add-btn{font-size:9px;font-weight:700;padding:4px 8px;border-radius:6px;cursor:pointer;transition:.15s;border:1px solid transparent;white-space:nowrap}
+.pa-add-btn.target{color:#8ff0cf;background:rgba(46,230,168,.12);border-color:rgba(46,230,168,.35)}
+.pa-add-btn.stop{color:#ffb3be;background:rgba(255,91,110,.12);border-color:rgba(255,91,110,.35)}
+.pa-add-btn.entry{color:#bae6fd;background:rgba(56,189,248,.12);border-color:rgba(56,189,248,.35)}
+.pa-add-btn:hover{filter:brightness(1.25)}
+.pa-custom{display:flex;gap:5px;margin-bottom:8px}
+.pa-custom input,.pa-custom select{flex:1;min-width:0;font-size:9.5px;padding:4px 6px;border-radius:6px;border:1px solid var(--border);background:rgba(11,18,32,.8);color:#e6f2ff}
+.pa-custom select{flex:0 0 78px}
+.pa-list{display:flex;flex-direction:column;gap:4px;max-height:190px;overflow-y:auto}
+.pa-row{padding:5px 7px;border-radius:6px;background:rgba(148,163,184,.06);border:1px solid rgba(148,163,184,.12)}
+.pa-row.done{opacity:.7;border-color:rgba(46,230,168,.3)}
+.pa-row-main{display:flex;align-items:center;gap:6px;font-size:9.5px;color:#e6f2ff;flex-wrap:wrap}
+.pa-tag{font-size:8.6px;padding:1px 6px;border-radius:5px;background:rgba(251,191,36,.12);color:#fde68a;font-family:var(--mono)}
+.pa-row-sub{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:8.4px;color:var(--text3);margin-top:3px}
+.pa-del{background:transparent;border:0;color:var(--text3);cursor:pointer;font-size:10px;padding:0 3px}
+.pa-del:hover{color:#f85149}
+.pa-none{font-size:9px;color:var(--text3);padding:6px 2px;text-align:center}
+.pa-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:7px;font-size:8.4px;color:var(--text3)}
+.pa-clear{background:transparent;border:1px solid var(--border);border-radius:5px;color:var(--text2);font-size:8.4px;padding:2px 7px;cursor:pointer}
+.pa-clear:hover{color:#f85149;border-color:rgba(248,81,73,.4)}
