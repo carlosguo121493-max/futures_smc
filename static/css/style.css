@@ -3143,7 +3143,7 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
 .sector-rail::-webkit-scrollbar-track{background:rgba(99,132,196,.12);border-radius:4px}
 .sector-rail::-webkit-scrollbar-thumb{background:rgba(56,189,248,.5);border-radius:4px}
 .sector-rail::-webkit-scrollbar-thumb:hover{background:rgba(56,189,248,.75)}
-.sector-rail .sector-tile{flex:0 0 232px;scroll-snap-align:start;min-width:0}
+.sector-rail .sector-tile{flex:0 0 196px;scroll-snap-align:start;min-width:0}
 .sector-rail-hint{font-size:8.6px;color:var(--text3);margin:2px 0 4px;display:flex;align-items:center;gap:5px}
 .sector-rail-hint::after{content:'';flex:1}
 .sector-top b{display:inline-flex;align-items:center;gap:4px}
@@ -3173,5 +3173,35 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
 .tape-note-click{cursor:pointer;border-bottom:1px dashed rgba(56,189,248,.4)}
 .tape-note-click:hover{color:#bae6fd}
 @media(max-width:640px){
-  .sector-rail .sector-tile{flex:0 0 78vw;max-width:250px}
+  .sector-rail .sector-tile{flex:0 0 62vw;max-width:205px}
 }
+/* ============ 板块趋势强度排名面板 ============ */
+.sector-rank{margin:8px 0 10px;border:1px solid rgba(56,189,248,.22);border-radius:8px;background:rgba(11,18,32,.6);padding:8px 9px}
+.sector-rank-head{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10.5px;color:#e6f2ff;margin-bottom:6px}
+.sector-rank-base{font-size:8.6px;color:var(--text3);font-family:var(--mono)}
+.sector-rank-tools{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.sector-rank-tabs,.sector-rank-sorts{display:flex;gap:3px}
+.sector-rank-tools button{font-size:8.6px;padding:3px 7px;border-radius:5px;border:1px solid var(--border);background:rgba(148,163,184,.08);color:var(--text2);cursor:pointer;transition:.15s}
+.sector-rank-tools button.active{background:rgba(56,189,248,.2);border-color:rgba(56,189,248,.5);color:#bae6fd;font-weight:700}
+.sector-rank-list{display:flex;flex-direction:column;gap:3px}
+.rank-row{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:6px;background:rgba(148,163,184,.06);cursor:pointer;transition:.15s;font-size:9px}
+.rank-row:hover{background:rgba(56,189,248,.14)}
+.rank-no{flex:0 0 16px;text-align:center;font-family:var(--mono);font-size:9px;color:var(--text3);font-weight:700}
+.rank-name{flex:0 0 56px;color:#e6f2ff;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rank-bias{flex:0 0 50px;text-align:center;font-size:8.4px;font-weight:700;border-radius:8px;padding:1px 3px}
+.rank-bias.up{color:#ffb3be;background:rgba(255,91,110,.16)}
+.rank-bias.down{color:#8ff0cf;background:rgba(46,230,168,.14)}
+.rank-bias.flat{color:#cbd5e1;background:rgba(148,163,184,.14)}
+.rank-bar{flex:1;min-width:24px;height:6px;border-radius:3px;background:rgba(148,163,184,.14);overflow:hidden}
+.rank-bar i{display:block;height:100%;border-radius:3px}
+.rank-bar i.up{background:linear-gradient(90deg,rgba(255,91,110,.55),rgba(255,91,110,.95))}
+.rank-bar i.down{background:linear-gradient(90deg,rgba(46,230,168,.55),rgba(46,230,168,.95))}
+.rank-bar i.flat{background:rgba(148,163,184,.5)}
+.rank-val{flex:0 0 28px;text-align:right;font-family:var(--mono);font-size:9px}
+.rank-val.up{color:#ff9ba7}.rank-val.down{color:#7ee6c0}.rank-val.flat{color:var(--text2)}
+.rank-gap{flex:0 0 38px;text-align:right;font-family:var(--mono);font-size:8.6px}
+.rank-gap.up{color:#ff9ba7}.rank-gap.down{color:#7ee6c0}
+.rank-empty{font-size:9px;color:var(--text3);padding:6px;text-align:center}
+.sector-rank-tip{font-size:8px;color:var(--text3);margin-top:5px;line-height:1.4}
+@keyframes sectorFlash{0%,100%{box-shadow:0 0 0 0 rgba(56,189,248,0)}35%{box-shadow:0 0 0 3px rgba(56,189,248,.75);background:rgba(56,189,248,.14)}}
+.sector-tile.sector-flash{animation:sectorFlash 1.5s ease}

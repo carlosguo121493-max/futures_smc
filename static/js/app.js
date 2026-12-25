@@ -9004,10 +9004,13 @@ async function loadSectorPanorama(force = false) {
   finally { setBtnLoading(btn, false); }
 }
 let sectorLoaded = false;
+let sectorRankData = null;
+let sectorRankFilter = 'all', sectorRankSort = 'strength';
 function renderSectorPanorama(d) {
   const body = $('sectorBody');
   if (!body) return;
   if (!d.available) { body.innerHTML = `<div class="empty-hint">${escHtml(d.reason || '暂不可用')}</div>`; return; }
+  sectorRankData = d;
   const cards = (d.sectors || []).map(s => {
     const cls = s.bias === '偏多' ? 'up' : (s.bias === '偏空' ? 'down' : 'flat');
     const dirIcon = cls === 'up' ? '▲' : cls === 'down' ? '▼' : '⇄';
@@ -9017,7 +9020,7 @@ function renderSectorPanorama(d) {
     const ret = Number(s.avg_ret_1w) || 0, money = Number(s.money_7d) || 0;
     const crowd = Math.max(0, Math.min(100, Number(s.crowd) || 0));
     const crowdWarn = crowd >= 75 ? ' warn' : '';
-    return `<div class="sector-tile ${cls}">
+    return `<div class="sector-tile ${cls}" data-sector="${escHtml(s.sector)}">
       <div class="sector-top"><b>${escHtml(s.sector)}</b><span class="sector-bias ${cls}"><span class="sector-dir-icon">${dirIcon}</span>${escHtml(s.bias)}</span></div>
       <div class="sector-bar-row"><span>涨跌</span><div class="sector-bar"><i class="up" style="width:${upPct}%"></i><i class="down" style="width:${dnPct}%"></i></div><b class="sector-b up">↑${s.up}</b><b class="sector-b down">↓${s.down}</b></div>
       <div class="sector-bar-row"><span>同向</span><div class="sector-bar"><i class="crowd${crowdWarn}" style="width:${crowd}%"></i></div><b class="sector-b${crowdWarn ? ' warn' : ''}">${crowd}%</b></div>
@@ -9034,9 +9037,73 @@ function renderSectorPanorama(d) {
   body.innerHTML = `
     <div class="desk-note"><b>${escHtml(d.macro_line)}</b> · 共 ${d.total} 品种 / ${(d.sectors || []).length} 板块 · ${escHtml(d.scan_time || '')}</div>
     ${clusters}
+    <div class="sector-rank">
+      <div class="sector-rank-head"><b>📊 板块趋势强度排名</b><span class="sector-rank-base">基准：全市场均趋势度 ${d.market_clarity ?? '—'}</span></div>
+      <div class="sector-rank-tools">
+        <div class="sector-rank-tabs" id="sectorRankFilter">
+          <button data-f="all" class="${sectorRankFilter === 'all' ? 'active' : ''}">全部</button>
+          <button data-f="up" class="${sectorRankFilter === 'up' ? 'active' : ''}">▲ 偏多</button>
+          <button data-f="down" class="${sectorRankFilter === 'down' ? 'active' : ''}">▼ 偏空</button>
+        </div>
+        <div class="sector-rank-sorts" id="sectorRankSort">
+          <button data-s="strength" class="${sectorRankSort === 'strength' ? 'active' : ''}">按趋势强度</button>
+          <button data-s="gap" class="${sectorRankSort === 'gap' ? 'active' : ''}">与大盘差</button>
+        </div>
+      </div>
+      <div class="sector-rank-list" id="sectorRankList"></div>
+      <div class="sector-rank-tip">默认按趋势强度排序，方向见徽章与 ± 分值 · 点击行定位卡片 · 强度 = 趋势度40% + 同向35% + 周涨跌动能25%</div>
+    </div>
     <div class="sector-rail-hint">← 左右滑动查看全部 ${(d.sectors || []).length} 个板块 →</div>
     <div class="sector-rail">${cards}</div>
     <div class="desk-foot">${escHtml(d.note)}</div>`;
+  renderSectorRankList();
+  $('sectorRankFilter')?.addEventListener('click', e => {
+    const b = e.target.closest('button[data-f]'); if (!b) return;
+    sectorRankFilter = b.dataset.f; renderSectorPanorama(sectorRankData);
+  });
+  $('sectorRankSort')?.addEventListener('click', e => {
+    const b = e.target.closest('button[data-s]'); if (!b) return;
+    sectorRankSort = b.dataset.s; renderSectorPanorama(sectorRankData);
+  });
+  $('sectorRankList')?.addEventListener('click', e => {
+    const row = e.target.closest('.rank-row[data-sector]'); if (!row) return;
+    focusSectorTile(row.dataset.sector);
+  });
+}
+function renderSectorRankList() {
+  const list = $('sectorRankList'), d = sectorRankData;
+  if (!list || !d) return;
+  let arr = (d.ranking || d.sectors || []).slice();
+  if (sectorRankFilter === 'up') arr = arr.filter(x => x.bias === '偏多');
+  else if (sectorRankFilter === 'down') arr = arr.filter(x => x.bias === '偏空');
+  if (sectorRankSort === 'gap') arr.sort((a, b) => (Number(b.gap_market) || 0) - (Number(a.gap_market) || 0));
+  else arr.sort((a, b) => (Number(b.strength) || 0) - (Number(a.strength) || 0)
+      || (Number(b.crowd) || 0) - (Number(a.crowd) || 0));
+  if (!arr.length) { list.innerHTML = '<div class="rank-empty">当前筛选下暂无板块</div>'; return; }
+  list.innerHTML = arr.map((s, i) => {
+    const cls = s.bias === '偏多' ? 'up' : (s.bias === '偏空' ? 'down' : 'flat');
+    const icon = cls === 'up' ? '▲' : cls === 'down' ? '▼' : '⇄';
+    const st = Math.max(0, Math.min(100, Number(s.strength) || 0));
+    const ds = Number(s.dir_score) || 0, gap = Number(s.gap_market) || 0;
+    return `<div class="rank-row" data-sector="${escHtml(s.sector)}">
+      <span class="rank-no">${i + 1}</span>
+      <span class="rank-name">${escHtml(s.sector)}</span>
+      <span class="rank-bias ${cls}">${icon}${escHtml(s.bias)}</span>
+      <div class="rank-bar"><i class="${cls}" style="width:${st}%"></i></div>
+      <b class="rank-val ${cls}">${ds > 0 ? '+' : ''}${ds}</b>
+      <span class="rank-gap ${gap >= 0 ? 'up' : 'down'}" title="板块平均趋势度与全市场均值之差">Δ${gap > 0 ? '+' : ''}${gap}</span>
+    </div>`;
+  }).join('');
+}
+function focusSectorTile(name) {
+  const rail = document.querySelector('#sectorBody .sector-rail');
+  const tile = rail && [...rail.querySelectorAll('.sector-tile')].find(t => t.dataset.sector === name);
+  if (!tile) return;
+  tile.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  tile.classList.remove('sector-flash');
+  void tile.offsetWidth;
+  tile.classList.add('sector-flash');
+  setTimeout(() => tile.classList.remove('sector-flash'), 1600);
 }
 async function loadTradeAudit(force = false) {
   const body = $('auditBody');

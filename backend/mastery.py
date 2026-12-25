@@ -54,6 +54,9 @@ def sector_panorama() -> Dict:
             "clarity": r.get("clarity"), "ret_1w": r.get("ret_1w"),
             "money": float(ff.get("net_yi") or 0), "trade": r.get("trade"),
         })
+    # 全市场平均趋势度(基准): 用于衡量各板块相对大盘的趋势强弱差
+    all_clarity = [float(r.get("clarity") or 0) for r in rows]
+    market_clarity = round(sum(all_clarity) / len(all_clarity), 1) if all_clarity else 0.0
     out = []
     for sec, s in sectors.items():
         rs = s["rows"]
@@ -62,14 +65,25 @@ def sector_panorama() -> Dict:
         bias = "偏多" if up > down * 1.5 and up >= 2 else ("偏空" if down > up * 1.5 and down >= 2 else "分化/震荡")
         # 同向拥挤度: 板块内同向占比越高, 越是「一个宏观押注」, 需防集体回撤
         crowd = round(max(up, down) / dir_cnt * 100, 1) if dir_cnt else 0.0
+        avg_ret = round(s["ret_sum"] / s["count"], 2)
+        avg_clarity = round(sum(float(x["clarity"] or 0) for x in rs) / max(1, len(rs)), 1)
+        # 趋势强度(0~100): 平均趋势度 40% + 方向一致性 35% + 1周涨跌幅度 25%(幅度越大趋势越有动能)
+        strength = int(round(avg_clarity * 0.40 + crowd * 0.35 + min(100, abs(avg_ret) * 20) * 0.25))
+        strength = max(0, min(100, strength))
+        # 带符号的方向强度: 偏多为正、偏空为负、分化记 0, 用于「按方向和强度」排名
+        dir_score = strength if bias == "偏多" else (-strength if bias == "偏空" else 0)
         rs_sorted = sorted(rs, key=lambda x: (x["clarity"] or 0), reverse=True)
         rs_ret = sorted(rs, key=lambda x: (x["ret_1w"] or 0), reverse=True)
         out.append({
             "sector": sec, "count": s["count"], "up": up, "down": down, "sideways": s["sideways"],
             "bias": bias, "crowd": crowd,
-            "avg_ret_1w": round(s["ret_sum"] / s["count"], 2),
+            "avg_ret_1w": avg_ret,
             "money_7d": round(s["money_sum"], 2),
             "trending": s["trending"],
+            "avg_clarity": avg_clarity,
+            "strength": strength,
+            "dir_score": dir_score,
+            "gap_market": round(avg_clarity - market_clarity, 1),
             "leaders": [{"name": x["name"], "symbol": x["symbol"], "ret_1w": x["ret_1w"],
                          "clarity": x["clarity"]} for x in rs_ret[:3]],
             "laggards": [{"name": x["name"], "symbol": x["symbol"], "ret_1w": x["ret_1w"]}
@@ -77,8 +91,12 @@ def sector_panorama() -> Dict:
             "strongest": [{"name": x["name"], "symbol": x["symbol"], "clarity": x["clarity"]}
                           for x in rs_sorted[:3]],
         })
-    # 按趋势明确品种数 + 涨跌分化度排序, 把最值得看的板块放前面
+    # 卡片轨道按趋势明确品种数 + 涨跌分化度排序, 把最值得看的板块放前面
     out.sort(key=lambda x: (x["trending"], abs(x["avg_ret_1w"]), x["count"]), reverse=True)
+    # 排名面板: 按绝对趋势强度降序(方向由 bias / dir_score 标示), 便于一眼看出谁趋势最明确
+    ranking = sorted(out, key=lambda x: (x["strength"], x["crowd"], abs(x["avg_ret_1w"])), reverse=True)
+    for i, x in enumerate(ranking, 1):
+        x["rank"] = i
     # 风险簇提示: 同板块同向集中度 ≥75% 且品种≥3
     clusters = [f"{x['sector']}（{x['bias']}·同向 {x['crowd']:.0f}%）"
                 for x in out if x["crowd"] >= 75 and x["count"] >= 3 and x["bias"] != "分化/震荡"]
@@ -87,9 +105,11 @@ def sector_panorama() -> Dict:
     return {
         "available": True, "macro_line": macro_line,
         "total": len(rows), "scan_time": scan.get("scan_time"),
-        "sectors": out, "clusters": clusters,
+        "market_clarity": market_clarity,
+        "sectors": out, "ranking": ranking, "clusters": clusters,
         "note": "全局布局: 先看大盘情绪→再看板块资金与同向拥挤→最后落到品种。同板块同向高度集中视为一个宏观押注，"
-                "并非分散持仓；板块方向与资金为历史统计，不是预测。",
+                "并非分散持仓；趋势强度 = 平均趋势度40% + 方向一致性35% + 1周涨跌动能25%，"
+                "与大盘差值为板块平均趋势度减全市场均值；均为历史统计，不是预测。",
     }
 
 
