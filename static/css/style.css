@@ -3067,3 +3067,71 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
   .gate-sub{margin-left:0;width:100%}
   .gate-mod{font-size:8.3px;padding:2px 5px}
 }
+
+/* ==================== 交易者作战台: 拍板/逆向/风控 + 盘口 + 板块全景 + 逐笔对账 ==================== */
+.desk-verdict{padding:9px 12px;border-radius:9px;border:1px solid rgba(148,163,184,.25);background:rgba(148,163,184,.07);margin-bottom:8px}
+.desk-verdict.up{border-color:rgba(255,91,110,.4);background:rgba(255,91,110,.09)}
+.desk-verdict.down{border-color:rgba(46,230,168,.38);background:rgba(46,230,168,.08)}
+.desk-verdict-main{font-size:15px;font-weight:800;letter-spacing:.4px}
+.desk-verdict.up .desk-verdict-main{color:#ff9ba7}.desk-verdict.down .desk-verdict-main{color:#7ee6c0}
+.desk-verdict-sub{font-size:9.5px;color:var(--text2);line-height:1.55;margin-top:3px}
+.desk-kpis{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.desk-kpi{flex:1 1 88px;min-width:82px;padding:5px 8px;border-radius:7px;background:rgba(11,18,32,.7);border:1px solid var(--border)}
+.desk-kpi span{display:block;font-size:8.5px;color:var(--text3);white-space:nowrap}
+.desk-kpi b{display:block;font-size:11px;font-family:var(--mono);color:#e6f2ff;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.desk-kpi b.up{color:#ff9ba7}.desk-kpi b.down{color:#7ee6c0}.desk-kpi b.warn{color:#fbbf24}
+.desk-sec{font-size:10px;font-weight:700;color:#bae6fd;margin:9px 0 4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.desk-sec small{font-weight:400;color:var(--text3);font-size:8.5px}
+.desk-ev,.desk-crowd,.desk-tier{font-size:9px;font-weight:700;padding:1px 7px;border-radius:10px;border:1px solid rgba(148,163,184,.3);color:#cbd5e1;background:rgba(148,163,184,.1)}
+.desk-ev.up{color:#ffb3be;border-color:rgba(255,91,110,.45);background:rgba(255,91,110,.12)}
+.desk-ev.warn,.desk-crowd.warn{color:#fde68a;border-color:rgba(251,191,36,.45);background:rgba(251,191,36,.12)}
+.desk-crowd.ok{color:#8ff0cf;border-color:rgba(46,230,168,.4);background:rgba(46,230,168,.1)}
+.desk-tier.halt{color:#fca5a5;border-color:rgba(248,113,113,.5);background:rgba(248,113,113,.14)}
+.desk-tier.half{color:#fde68a;border-color:rgba(251,191,36,.45);background:rgba(251,191,36,.12)}
+.desk-tier.normal{color:#8ff0cf;border-color:rgba(46,230,168,.4);background:rgba(46,230,168,.1)}
+.desk-note{font-size:9.2px;color:var(--text2);line-height:1.6;margin-bottom:4px}
+.desk-flag{font-size:9.5px;line-height:1.55;color:#fde68a;padding:5px 8px;border-radius:6px;border:1px solid rgba(251,191,36,.25);background:rgba(251,191,36,.08);margin-bottom:4px}
+.desk-script{font-size:9.3px;color:var(--text2);line-height:1.6;padding:7px 9px;border-radius:7px;background:rgba(56,189,248,.06);border:1px solid rgba(56,189,248,.18);margin-bottom:4px}
+.desk-script b{color:#bae6fd}
+.desk-script ul,.desk-two ul{margin:3px 0 0;padding-left:16px}
+.desk-two{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:9.2px;color:var(--text2);line-height:1.6}
+.desk-two>div{padding:6px 8px;border-radius:7px;background:rgba(11,18,32,.6);border:1px solid var(--border)}
+.desk-two b{color:#e6f2ff;font-size:9.5px}
+.desk-foot{font-size:8.6px;color:var(--text3);line-height:1.55;margin-top:7px;padding-top:6px;border-top:1px dashed var(--border)}
+.tape-row{display:flex;align-items:center;gap:6px;font-size:9.3px;color:var(--text2);margin-bottom:4px}
+.tape-row>span{flex:0 0 108px;white-space:nowrap}
+.tape-row>b{flex:0 0 44px;text-align:right;font-family:var(--mono);color:#e6f2ff}
+.tape-bar{flex:1;height:7px;border-radius:4px;background:rgba(148,163,184,.14);overflow:hidden}
+.tape-bar i{display:block;height:100%;border-radius:4px}
+.tape-bar i.up{background:linear-gradient(90deg,rgba(255,91,110,.5),rgba(255,91,110,.9))}
+.tape-bar i.down{background:linear-gradient(90deg,rgba(46,230,168,.5),rgba(46,230,168,.9))}
+.tape-profile{display:block;width:100%;height:54px;margin:4px 0 8px;border-radius:6px;background:rgba(11,18,32,.6);border:1px solid var(--border)}
+.tape-walls{display:flex;flex-wrap:wrap;gap:4px;font-size:9px;color:var(--text2)}
+.tape-walls span{padding:2px 6px;border-radius:5px;background:rgba(167,139,250,.1);border:1px solid rgba(167,139,250,.25)}
+.sector-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:7px;margin:6px 0}
+.sector-tile{padding:8px 10px;border-radius:8px;background:rgba(11,18,32,.7);border:1px solid var(--border)}
+.sector-tile.up{border-color:rgba(255,91,110,.35)}.sector-tile.down{border-color:rgba(46,230,168,.32)}
+.sector-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.sector-top b{font-size:11.5px;color:#e6f2ff}
+.sector-bias{font-size:8.5px;font-weight:700;padding:1px 6px;border-radius:9px;color:#cbd5e1;background:rgba(148,163,184,.14)}
+.sector-bias.up{color:#ffb3be;background:rgba(255,91,110,.16)}
+.sector-bias.down{color:#8ff0cf;background:rgba(46,230,168,.14)}
+.sector-meta{font-size:8.8px;color:var(--text2);line-height:1.6}
+.sector-lead{font-size:8.6px;color:var(--text3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.audit-wrap{max-height:280px;overflow-y:auto;border:1px solid var(--border);border-radius:7px;margin:6px 0}
+.audit-table{width:100%;border-collapse:collapse;font-size:9.2px}
+.audit-table th,.audit-table td{padding:5px 7px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
+.audit-table th{position:sticky;top:0;background:rgba(11,18,32,.95);color:var(--text3);font-weight:600}
+.audit-table td.up{color:#ff9ba7}.audit-table td.down{color:#7ee6c0}
+.audit-tag{font-size:8.5px;padding:1px 6px;border-radius:9px;font-weight:700}
+.audit-tag.align{color:#ffb3be;background:rgba(255,91,110,.14)}
+.audit-tag.against{color:#8ff0cf;background:rgba(46,230,168,.14)}
+.audit-tag.none{color:#94a3b8;background:rgba(148,163,184,.14)}
+@media(max-width:640px){
+  .desk-two{grid-template-columns:1fr}
+  .tape-row>span{flex:0 0 92px}
+  .sector-grid{grid-template-columns:1fr 1fr}
+}
+.audit-kpi b{white-space:normal;font-size:10px;line-height:1.45}
+.audit-kpi b em{font-style:normal;font-weight:700}
+.audit-kpi b em.up{color:#ff9ba7}.audit-kpi b em.down{color:#7ee6c0}

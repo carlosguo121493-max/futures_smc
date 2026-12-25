@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 
 sys.path.insert(0, os.path.dirname(__file__))
-from backend import data, smc, chan, review, macro, gap, burst, readiness, entry, recommend, fundamentals, signals, options, daycache, session, plan, external, intraday, history
+from backend import data, smc, chan, review, macro, gap, burst, readiness, entry, recommend, fundamentals, signals, options, daycache, session, plan, external, intraday, history, mastery
 
 BASE_DIR = os.path.dirname(__file__)
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -432,6 +432,35 @@ def api_performance():
 @app.get("/api/report")
 def api_report():
     return {"report": review.generate_report(include_diag=False), "diagnosis": review.diagnose_errors()}
+
+
+# ---------------- 交易者作战台(7 个特点: 全局布局/量化建模/果断拍板/逆向推演/逐笔复盘/严控仓位/拆解盘口) ----------------
+class DecisionRequest(BaseModel):
+    symbol: str
+    name: str = ""
+    period: str = "daily"
+    limit: int = 240
+    votes: Optional[Dict[str, Any]] = None
+
+
+@app.get("/api/sector-panorama")
+def api_sector_panorama():
+    return mastery.sector_panorama()
+
+
+@app.post("/api/decision")
+def api_decision(req: DecisionRequest):
+    return mastery.decision(req.symbol, req.name, req.period, req.limit, req.votes)
+
+
+@app.get("/api/tape")
+def api_tape(symbol: str, name: str = "", period: str = "daily", limit: int = 240):
+    return mastery.tape_structure(symbol, name, period, limit)
+
+
+@app.get("/api/trade-audit")
+def api_trade_audit():
+    return mastery.trade_audit()
 
 
 @app.get("/api/watch-recommend")

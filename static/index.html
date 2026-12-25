@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>期货 SMC + 缠论分析与复盘系统</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/style.css?v=20261224a">
+<link rel="stylesheet" href="/static/css/style.css?v=20261224b">
 </head>
 <body>
 <div class="scanline"></div>
@@ -96,6 +96,25 @@
       </div>
       <div class="gate-body" id="gateBody">
         <div class="empty-hint">分析后汇总下方 12 个模块方向：输出了一个唯一结论、参与判决的模块方向、以及冲突项</div>
+      </div>
+    </div>
+    <div class="macro-card desk-card" id="decisionCard">
+      <div class="card-head"><span class="card-icon">🎯</span> 拍板 · 逆向推演 · 风控纪律
+        <span class="hd-chip" id="decisionChip"></span>
+        <span class="gap-sub" id="decisionSub">果断拍板 / 证据强度 / 错了怎么办 / 仓位纪律</span>
+      </div>
+      <div class="card-body" id="decisionBody">
+        <div class="empty-hint">分析后自动给出唯一动作、"不做"清单、证据强度、反向剧本与风控档位</div>
+      </div>
+    </div>
+
+    <div class="macro-card tape-card" id="tapeCard">
+      <div class="card-head"><span class="card-icon">🔍</span> 盘口结构 · 拆解
+        <span class="hd-chip" id="tapeChip"></span>
+        <span class="gap-sub" id="tapeSub">价值区 / 筹码 / 止损带 / 期权墙 / 主动买卖（估算代理）</span>
+      </div>
+      <div class="card-body" id="tapeBody">
+        <div class="empty-hint">分析后自动拆解成交量分布、筹码、止损聚集带与主动买卖压力</div>
       </div>
     </div>
     <div class="chart-card">
@@ -317,6 +336,16 @@
     </div>
   </div>
 
+  <div class="review-card sector-card" id="sectorCard">
+    <div class="card-head"><span class="card-icon">🗺️</span> 全局布局 · 板块全景
+      <span class="rec-head-note">大盘 → 板块 → 品种 · 同向拥挤即风险簇</span>
+      <button id="sectorRefreshBtn" class="btn-icon" title="更新板块全景"><span>↻</span></button>
+    </div>
+    <div class="card-body" id="sectorBody">
+      <div class="empty-hint">扫描后自动按板块聚合全市场方向与资金</div>
+    </div>
+  </div>
+
   <!-- 大盘概览 -->
   <div class="market-overview" id="marketOverview">
     <div class="mo-head">
@@ -474,6 +503,16 @@
       <div id="recommendBody" class="rec-body">
         <div class="rec-loading"><span class="rec-spin"></span>正在扫描全市场并对照你的交易记录，约需 20 秒...</div>
       </div>
+    </div>
+  </div>
+
+  <div class="review-card audit-card" id="auditCard">
+    <div class="card-head"><span class="card-icon">🧾</span> 逐笔复盘 · 决策对账
+      <span class="rec-head-note">每笔平仓对照当时系统信号 · 顺系统 vs 逆系统</span>
+      <button id="auditRefreshBtn" class="btn-icon" title="重新对账"><span>↻</span></button>
+    </div>
+    <div class="card-body" id="auditBody">
+      <div class="empty-hint">打开复盘页后自动对账</div>
     </div>
   </div>
 
@@ -642,7 +681,7 @@
 </div>
 
 <script src="/static/js/lightweight-charts.min.js"></script>
-<script src="/static/js/app.js?v=20261224a"></script>
+<script src="/static/js/app.js?v=20261224b"></script>
 <script>
 // App 环境标记: 启用底部导航 + 精简顶栏
 (function () {

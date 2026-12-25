@@ -109,9 +109,11 @@ document.querySelectorAll('.tab').forEach(tab => {
       ensurePlanRendered();
       if (state.recommendLoaded !== true) loadRecommendations();
       loadMarketTemp();
+      loadTradeAudit();
       setTimeout(resizeCharts, 100);
     } else if (tabKey === 'scan') {
       if (!marketData) loadMarketOverview();
+      loadSectorPanorama();
     } else if (tabKey === 'analysis') {
       // 图表在容器 display:none 时 canvas 会失效, 单纯 resize 无法恢复, 需重建
       requestAnimationFrame(() => {
@@ -413,6 +415,8 @@ async function runAnalysis() {
     loadSessionRhythm(state.selectedContract.symbol, state.selectedContract.name);
     // 宏观基本面: 加载/切换标的时自动初始化一次(静默, 不阻塞主分析)
     loadMacroAnalysis(true);
+    loadDecision();
+    loadTape();
     toast('分析完成', 'success');
     // 手机端: 分析完成后自动滚动到图表, 让结果立即可见
     if (window.innerWidth <= 640) {
@@ -1499,6 +1503,7 @@ function setChip(id, text, tone) {
     state.gateVotes = state.gateVotes || {};
     state.gateVotes[gm] = { text: text || '', tone: tone || 'flat' };
     if (typeof scheduleGateRender === 'function') scheduleGateRender();
+    if (typeof scheduleDecisionRefresh === 'function') scheduleDecisionRefresh();
   }
   const el = $(id);
   if (!el) return;
@@ -1687,6 +1692,9 @@ function initCardFolds() {
     '#marketOverview',                 // 市场扫描 · 大盘概览
     '#watchCard', '#insightCard',      // 市场扫描 · 临界观察 / 品种洞察
     '#gateCard',                       // 走势分析 · 总闸(唯一结论), 默认折叠
+    '#decisionCard', '#tapeCard',      // 走势分析 · 拍板/逆向/风控 + 盘口拆解
+    '#sectorCard',                     // 市场扫描 · 全局布局·板块全景
+    '#auditCard',                      // 交易复盘 · 逐笔复盘·决策对账
   ];
   const cards = Array.from(document.querySelectorAll(selectors.join(',')));
   const state = getFoldState();
@@ -8743,3 +8751,189 @@ function openProbGuide(focus = 'poc') {
 // ==================== 初始化 ====================
 loadVarieties();
 // 注: 「添加桌面卡片」浮条已移到 index.html 内联脚本, 保证 App 内一定注入
+
+// ==================== 交易者作战台: 拍板/逆向/风控 + 盘口拆解 + 板块全景 + 逐笔对账 ====================
+let __decisionTimer = 0, __decisionBusy = false;
+function scheduleDecisionRefresh() {
+  if (__decisionTimer) clearTimeout(__decisionTimer);
+  __decisionTimer = setTimeout(() => { __decisionTimer = 0; loadDecision(true); }, 900);
+}
+async function loadDecision(silent = false) {
+  const body = $('decisionBody');
+  if (!body || !state.selectedContract) return;
+  if (__decisionBusy) return;
+  __decisionBusy = true;
+  const period = document.querySelector('#periodGroup button.active')?.dataset.period || 'daily';
+  const limit = parseInt($('barLimit').value) || 240;
+  const sym = state.selectedContract.symbol, nm = state.selectedContract.name;
+  try {
+    const res = await fetch('/api/decision', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbol: sym, name: nm, period, limit, votes: state.gateVotes || {} }),
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const d = await res.json();
+    renderDecision(d);
+  } catch (e) {
+    if (!silent) body.innerHTML = `<div class="temp-empty">拍板暂不可用（${escHtml(e.message)}）</div>`;
+  } finally { __decisionBusy = false; }
+}
+function renderDecision(d) {
+  const body = $('decisionBody'), chip = $('decisionChip');
+  if (!body) return;
+  if (!d.available) { body.innerHTML = `<div class="empty-hint">${escHtml(d.reason || '暂不可用')}</div>`; if (chip) chip.textContent=''; return; }
+  const a = d.decision, ev = d.evidence, ct = d.contrarian, rk = d.risk;
+  const actCls = a.action === 'long' ? 'up' : (a.action === 'short' ? 'down' : 'flat');
+  if (chip) { chip.textContent = a.action_cn; chip.className = 'hd-chip ' + actCls; }
+  const kpi = (k, v, cls='') => `<div class="desk-kpi"><span>${k}</span><b class="${cls}">${v}</b></div>`;
+  const flags = ct.flags.map(f => `<div class="desk-flag">⚠ ${escHtml(f)}</div>`).join('');
+  const nodos = a.no_do.map(x => `<li>${escHtml(x)}</li>`).join('');
+  const rules = rk.rules.map(x => `<li>${escHtml(x)}</li>`).join('');
+  const wrong = ct.wrong_signals.map(x => `<li>${escHtml(x)}</li>`).join('');
+  body.innerHTML = `
+    <div class="desk-verdict ${actCls}">
+      <div class="desk-verdict-main">${escHtml(a.action_cn)}</div>
+      <div class="desk-verdict-sub">${escHtml(a.reason)}</div>
+    </div>
+    <div class="desk-kpis">
+      ${kpi('入场触发', a.entry)}${kpi('证伪价', a.stop, 'down')}${kpi('第一目标', a.target, 'up')}${kpi('盈亏比', a.rr)}
+    </div>
+    <div class="desk-sec">证据强度 · 量化建模 <span class="desk-ev ${ev.score >= 75 ? 'up' : ev.score >= 50 ? '' : 'warn'}">${ev.score} / 100 · ${escHtml(ev.label)}</span></div>
+    <div class="desk-note">已加载 ${ev.loaded}/12 模块 · 总闸 ${escHtml(ev.gate_bias || '—')} · 同向 ${ev.agree} · 方向不清 ${ev.unclear}；${escHtml(ev.note)}</div>
+    ${ev.conflict ? `<div class="desk-flag">⚠ ${escHtml(ev.conflict)}</div>` : ''}
+    <div class="desk-sec">逆向推演 · 拥挤度 <span class="desk-crowd ${ct.crowd_level === '高' ? 'warn' : ct.crowd_level === '中' ? '' : 'ok'}">拥挤度 ${escHtml(ct.crowd_level)}</span></div>
+    ${flags || '<div class="desk-note">未触发明显拥挤条件</div>'}
+    <div class="desk-note">${escHtml(ct.tip)}</div>
+    <div class="desk-script">
+      <div><b>证伪即认错：</b>${escHtml(ct.invalidation)}</div>
+      <div><b>反手剧本：</b>${escHtml(ct.reverse_dir)}${ct.reverse_target != null ? ` · 量度目标 ${ct.reverse_target}` : ''}</div>
+      <div><b>常见认错信号：</b><ul>${wrong}</ul></div>
+    </div>
+    <div class="desk-sec">严控仓位 · 风控纪律 <span class="desk-tier ${rk.tier}">${escHtml(rk.tier_cn)}</span></div>
+    <div class="desk-note">${escHtml(rk.apply)}</div>
+    <div class="desk-two">
+      <div><b>不做清单</b><ul>${nodos}</ul></div>
+      <div><b>风险预算与纪律</b><ul>${rules}</ul></div>
+    </div>
+    <div class="desk-foot">${escHtml(d.note)}</div>`;
+}
+async function loadTape() {
+  const body = $('tapeBody');
+  if (!body || !state.selectedContract) return;
+  const period = document.querySelector('#periodGroup button.active')?.dataset.period || 'daily';
+  const limit = parseInt($('barLimit').value) || 240;
+  try {
+    const res = await fetch(`/api/tape?symbol=${encodeURIComponent(state.selectedContract.symbol)}&name=${encodeURIComponent(state.selectedContract.name)}&period=${period}&limit=${limit}`, { cache: 'no-store' });
+    const d = await res.json();
+    renderTape(d);
+  } catch (e) { body.innerHTML = `<div class="temp-empty">盘口拆解暂不可用</div>`; }
+}
+function renderTape(d) {
+  const body = $('tapeBody'), chip = $('tapeChip');
+  if (!body) return;
+  if (!d.available) { body.innerHTML = `<div class="empty-hint">${escHtml(d.reason || '暂不可用')}</div>`; if (chip) chip.textContent=''; return; }
+  const va = d.value_area, ch = d.chips, pr = d.pressure, st = d.stops;
+  if (chip) { chip.textContent = `价值区 ${va.val}–${va.vah}`; chip.className = 'hd-chip info'; }
+  const bar = (label, pct, cls) => `<div class="tape-row"><span>${label}</span><div class="tape-bar"><i class="${cls}" style="width:${Math.min(100, pct)}%"></i></div><b>${pct.toFixed(1)}%</b></div>`;
+  const prof = (d.profile || []).filter((_, i) => i % 2 === 0);
+  const maxv = Math.max(1, ...prof.map(x => x.vol));
+  const profSvg = prof.length ? `<svg class="tape-profile" viewBox="0 0 ${prof.length * 8} 54" preserveAspectRatio="none">${prof.map((x, i) => {
+    const h = x.vol / maxv * 46, up = x.price >= d.price;
+    return `<rect x="${i * 8}" y="${50 - h}" width="7" height="${h}" fill="${up ? 'rgba(255,91,110,.55)' : 'rgba(46,230,168,.5)'}"/>`;
+  }).join('')}</svg>` : '';
+  let wallsHtml = '';
+  if (d.walls && d.walls.available) {
+    const ws = d.walls.raw || [];
+    wallsHtml = `<div class="desk-sec">期权持仓墙</div><div class="tape-walls">${ws.map(w => `<span>${escHtml(w.strike || w.price || '')} ${escHtml(w.type || '')} · ${w.oi || w.volume || ''}</span>`).join('') || '暂无密集档'}</div>`;
+  }
+  body.innerHTML = `
+    <div class="desk-kpis">
+      <div class="desk-kpi"><span>现价</span><b>${d.price}</b></div>
+      <div class="desk-kpi"><span>POC 密集价</span><b>${va.poc}</b></div>
+      <div class="desk-kpi"><span>价值区</span><b>${va.val}–${va.vah}</b></div>
+      <div class="desk-kpi"><span>上方空头止损带</span><b class="up">${st.up}</b></div>
+      <div class="desk-kpi"><span>下方多头止损带</span><b class="down">${st.down}</b></div>
+    </div>
+    ${profSvg ? `<div class="desk-sec">近60根成交量分布 <small>红=现价上方套牢 · 绿=下方获利</small></div>${profSvg}` : ''}
+    <div class="desk-sec">筹码与主动买卖</div>
+    ${bar('获利盘（现价下方）', ch.profit_pct, 'up')}
+    ${bar('套牢盘（现价上方）', ch.trap_pct, 'down')}
+    ${bar('主动买压', pr.buy_pct, 'up')}
+    ${bar('主动卖压', pr.sell_pct, 'down')}
+    ${wallsHtml}
+    <div class="desk-note">${(d.lines || []).map(escHtml).join('<br>')}</div>
+    <div class="desk-foot">${escHtml(d.disclaimer)}</div>`;
+}
+async function loadSectorPanorama(force = false) {
+  const body = $('sectorBody');
+  if (!body) return;
+  if (sectorLoaded && !force) return;
+  const btn = $('sectorRefreshBtn');
+  setBtnLoading(btn, true);
+  body.innerHTML = '<div class="rec-loading"><span class="rec-spin"></span>正在聚合全市场板块全景（首次需扫描，约数秒）...</div>';
+  try {
+    const res = await fetch(`/api/sector-panorama${force ? '?refresh=1' : ''}`, { cache: 'no-store' });
+    const d = await res.json();
+    renderSectorPanorama(d);
+    sectorLoaded = true;
+  } catch (e) { body.innerHTML = `<div class="temp-empty">板块全景暂不可用</div>`; }
+  finally { setBtnLoading(btn, false); }
+}
+let sectorLoaded = false;
+function renderSectorPanorama(d) {
+  const body = $('sectorBody');
+  if (!body) return;
+  if (!d.available) { body.innerHTML = `<div class="empty-hint">${escHtml(d.reason || '暂不可用')}</div>`; return; }
+  const cards = (d.sectors || []).map(s => {
+    const cls = s.bias === '偏多' ? 'up' : (s.bias === '偏空' ? 'down' : 'flat');
+    const leaders = (s.leaders || []).map(x => `${escHtml(x.name)} ${x.ret_1w > 0 ? '+' : ''}${x.ret_1w}%`).join('、');
+    return `<div class="sector-tile ${cls}">
+      <div class="sector-top"><b>${escHtml(s.sector)}</b><span class="sector-bias ${cls}">${escHtml(s.bias)}</span></div>
+      <div class="sector-meta">${s.count} 品种 · 涨 ${s.up} / 跌 ${s.down} · 趋势明确 ${s.trending} · 同向 ${s.crowd}%</div>
+      <div class="sector-meta">1周均涨跌 ${s.avg_ret_1w > 0 ? '+' : ''}${s.avg_ret_1w}% · 7日资金 ${s.money_7d > 0 ? '+' : ''}${s.money_7d}亿</div>
+      <div class="sector-lead">领涨：${leaders}</div>
+    </div>`;
+  }).join('');
+  const clusters = (d.clusters || []).length
+    ? `<div class="desk-flag">⚠ 风险簇（同板块同向高度集中）：${d.clusters.map(escHtml).join('、')}</div>` : '';
+  body.innerHTML = `
+    <div class="desk-note"><b>${escHtml(d.macro_line)}</b> · 共 ${d.total} 品种 / ${(d.sectors || []).length} 板块 · ${escHtml(d.scan_time || '')}</div>
+    ${clusters}
+    <div class="sector-grid">${cards}</div>
+    <div class="desk-foot">${escHtml(d.note)}</div>`;
+}
+async function loadTradeAudit(force = false) {
+  const body = $('auditBody');
+  if (!body) return;
+  if (auditLoaded && !force) return;
+  const btn = $('auditRefreshBtn');
+  setBtnLoading(btn, true);
+  try {
+    const res = await fetch('/api/trade-audit', { cache: 'no-store' });
+    const d = await res.json();
+    renderTradeAudit(d);
+    auditLoaded = true;
+  } catch (e) { body.innerHTML = `<div class="temp-empty">逐笔对账暂不可用</div>`; }
+  finally { setBtnLoading(btn, false); }
+}
+let auditLoaded = false;
+function renderTradeAudit(d) {
+  const body = $('auditBody');
+  if (!body) return;
+  if (!d.available) { body.innerHTML = `<div class="empty-hint">${escHtml(d.reason || '暂无交易记录')}</div>`; return; }
+  const s = d.summary;
+  const box = (k, title) => `<div class="desk-kpi audit-kpi"><span>${title}</span><b>${s[k].count} 笔 · 胜率 ${s[k].win_rate}%<br><em class="${s[k].pnl >= 0 ? 'up' : 'down'}">${s[k].pnl > 0 ? '+' : ''}${s[k].pnl}</em></b></div>`;
+  const rows = (d.detail || []).map(x => `<tr>
+    <td>${escHtml(x.open_time || '')}</td><td>${escHtml(x.symbol || '')}</td><td>${x.direction === 'long' ? '多' : '空'}</td>
+    <td class="${x.pnl >= 0 ? 'up' : 'down'}">${x.pnl > 0 ? '+' : ''}${x.pnl}</td>
+    <td><span class="audit-tag ${x.tag}">${escHtml(x.tag_cn)}</span></td>
+    <td>${escHtml(x.signal || '—')}</td></tr>`).join('');
+  body.innerHTML = `
+    <div class="desk-kpis">${box('align', '顺系统')}${box('against', '逆系统')}${box('none', '无系统信号')}</div>
+    <div class="desk-note"><b>${escHtml(d.takeaway)}</b></div>
+    <div class="audit-wrap"><table class="audit-table"><thead><tr><th>日期</th><th>品种</th><th>方向</th><th>盈亏</th><th>对照</th><th>系统信号</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="desk-foot">${escHtml(d.note)}</div>`;
+}
+if ($('sectorRefreshBtn')) $('sectorRefreshBtn').addEventListener('click', () => loadSectorPanorama(true));
+if ($('auditRefreshBtn')) $('auditRefreshBtn').addEventListener('click', () => loadTradeAudit(true));
