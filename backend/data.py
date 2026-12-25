@@ -233,6 +233,65 @@ def _normalize_bars(df: pd.DataFrame) -> List[Dict]:
         })
     return bars
 
+def _today_realtime_bar(sym: str, last_date: str = "") -> Optional[Dict]:
+    """用当日实时快照补齐尚未入库的最后一根日线。
+
+    新浪日线接口(futures_zh_daily_sina)在收盘后常滞后数十分钟才更新当天,
+    而实时行情已给出当日交易日的开高低收/成交/持仓。仅当快照交易日晚于
+    日线最后日期、且属于今天(或夜盘收盘后的次日交易日)时补齐, 避免写入
+    未完成的半截K线或重复追加。失败时安静返回 None, 不影响原日线。
+    """
+    if ak is None:
+        return None
+    s = (sym or "").strip().upper()
+    prefix = "".join(ch for ch in s if ch.isalpha())
+    name = REALTIME_NAME.get(s) or REALTIME_NAME.get(prefix + "0")
+    if not name:
+        return None
+
+    def fetch():
+        try:
+            df = ak.futures_zh_realtime(symbol=name)
+            if df is None or df.empty:
+                return []
+            return df.to_dict("records")
+        except Exception as e:
+            print("realtime fetch", s, "error:", str(e)[:100])
+            return []
+
+    try:
+        rows = _cached(f"realtime:{name}", 90, fetch)
+        row = None
+        for r in (rows or []):
+            if str(r.get("symbol", "")).strip().upper() == s:
+                row = r
+                break
+        if row is None:
+            return None
+        td = str(row.get("tradedate") or "").strip().replace("-", "")
+        if len(td) == 8 and td.isdigit():
+            td = f"{td[:4]}-{td[4:6]}-{td[6:]}"
+        if len(td) != 10 or td <= (last_date or "")[:10]:
+            return None
+        from datetime import datetime as _dt
+        from zoneinfo import ZoneInfo
+        now = _dt.now(ZoneInfo("Asia/Shanghai"))
+        today = now.date().isoformat()
+        # 夜盘的 tradedate 指向次日交易日: 只在夜盘收盘(23:00)后才允许写入, 避免半截K线
+        if td > today and now.hour < 23:
+            return None
+        o = float(row.get("open")); h = float(row.get("high"))
+        l = float(row.get("low")); c = float(row.get("trade") or row.get("close") or 0)
+        v = float(row.get("volume") or 0); pos = float(row.get("position") or 0)
+        if not all(math.isfinite(x) for x in (o, h, l, c, v, pos)) or c <= 0 or h < l:
+            return None
+        return {"time": td, "open": o, "high": h, "low": l, "close": c,
+                "volume": v, "hold": pos}
+    except Exception as e:
+        print("_today_realtime_bar", s, "error:", str(e)[:100])
+        return None
+
+
 def get_bars(symbol: str, period: str = "daily", limit: int = 240) -> List[Dict]:
     """获取K线数据。period: daily 或 1/5/15/30/60 (分钟)"""
     sym = (symbol or "").strip()
@@ -269,7 +328,13 @@ def get_bars(symbol: str, period: str = "daily", limit: int = 240) -> List[Dict]
                         pass  # 时间格式异常则保留, 交由上层处理
                     valid.append(b)
                 bars = valid
-            return bars[-limit:] if len(bars) > limit else bars
+            bars = bars[-limit:] if len(bars) > limit else bars
+            # 日线接口滞后时用实时快照补上当日这根, 保证蓄势/趋势等日线面板不落后一个交易日
+            if p == "daily" and bars:
+                live = _today_realtime_bar(sym, bars[-1]["time"][:10])
+                if live:
+                    bars = (bars + [live])[-limit:]
+            return bars
         except Exception as e:
             print("get_bars error", sym, p, e)
             return []

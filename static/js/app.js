@@ -6030,7 +6030,8 @@ function renderReadiness(d) {
   const critical = d.state === 'critical';
   const released = d.state === 'released';
   const tone = critical ? 'rd-critical' : released ? 'rd-released' : d.state === 'coiling' ? 'rd-coiling' : 'rd-none';
-  if (sub) sub.textContent = `日线基准 · 箱体 ${d.range_low} ~ ${d.range_high}`;
+  const asOf = d.as_of ? ` · 截至 ${String(d.as_of).slice(5)}` : '';
+  if (sub) sub.textContent = `日线基准${asOf} · 箱体 ${d.range_low} ~ ${d.range_high}`;
   const rdMap = { critical: ['临界待发','warn'], released: ['已突破','up'], coiling: ['蓄势中','info'], none: ['无信号','flat'] };
   const rd = rdMap[d.state] || rdMap.none;
   setChip('readinessChip', `蓄势度 ${d.score} · ${rd[0]}`, rd[1]);

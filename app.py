@@ -214,6 +214,7 @@ def api_readiness(symbol: str, limit: int = 240, with_options: bool = True, refr
                 opt = None
         rd = readiness.analyze_readiness(bars, options=opt)
         rd["source_period"] = "daily"
+        rd["as_of"] = bars[-1]["time"][:10] if bars else ""
         if opt and opt.get("available"):
             keep = ("iv_near", "iv_far", "near_series", "far_series", "slope", "hv20", "vrp",
                     "walls", "structure", "structure_read", "expiry", "days_to_expiry",
@@ -224,7 +225,17 @@ def api_readiness(symbol: str, limit: int = 240, with_options: bool = True, refr
         else:
             rd["options"] = opt or {"available": False, "reason": "未取到期权数据"}
         return {"symbol": symbol, "readiness": rd}
-    return _panel(f"readiness:{symbol}:{limit}:{with_options}", build, refresh)
+
+    def accept(v):
+        # 缓存里的日线日期落后于最新日线(如当日实时补齐刚生效) -> 视为坏缓存重算
+        try:
+            lb = data.get_bars(symbol, "daily", 2)
+            latest = lb[-1]["time"][:10] if lb else ""
+            return bool(v and v.get("readiness", {}).get("as_of") == latest)
+        except Exception:
+            return True
+
+    return _panel(f"readiness:{symbol}:{limit}:{with_options}", build, refresh, accept=accept)
 
 
 # ---------------- 期权定价(IV 期限结构 / IV-HV 溢价 / 持仓墙 / 到期) ----------------
