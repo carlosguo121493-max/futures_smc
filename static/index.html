@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>期货 SMC + 缠论分析与复盘系统</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/style.css?v=20261225f">
+<link rel="stylesheet" href="/static/css/style.css?v=20261226a">
 </head>
 <body>
 <div class="scanline"></div>
@@ -337,6 +337,16 @@
         </select>
       </label>
       <button id="scanBtn" class="btn-primary">开始扫描</button>
+    </div>
+  </div>
+
+  <div class="review-card best-pick-card" id="bestPickCard">
+    <div class="card-head"><span class="card-icon">🏆</span> 最佳推荐 · 最确定 × 利润最高
+      <span class="rec-head-note" id="bestPickNote">全市场综合评分第一 · 点击直达趋势详情</span>
+      <button id="bestPickRefreshBtn" class="btn-icon" title="刷新最佳推荐"><span>↻</span></button>
+    </div>
+    <div class="card-body" id="bestPickBody">
+      <div class="empty-hint">扫描后自动按「确定性 × 利润空间」排出最值得关注的标的</div>
     </div>
   </div>
 
@@ -698,7 +708,7 @@
 </div>
 
 <script src="/static/js/lightweight-charts.min.js"></script>
-<script src="/static/js/app.js?v=20261225f"></script>
+<script src="/static/js/app.js?v=20261226a"></script>
 <script>
 // App 环境标记: 启用底部导航 + 精简顶栏
 (function () {

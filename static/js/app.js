@@ -113,6 +113,7 @@ document.querySelectorAll('.tab').forEach(tab => {
       setTimeout(resizeCharts, 100);
     } else if (tabKey === 'scan') {
       if (!marketData) loadMarketOverview();
+      loadBestPick();
       loadSectorPanorama();
     } else if (tabKey === 'analysis') {
       // 图表在容器 display:none 时 canvas 会失效, 单纯 resize 无法恢复, 需重建
@@ -5287,6 +5288,7 @@ $('scanBtn').addEventListener('click', async () => {
     if (!d || !(d.total_scanned > 0)) throw new Error('扫描结果为空');
     scanData = d;
     renderScan();
+    loadBestPick(true);
     // 扫描后同步大盘广度/情绪并重算综合判断(商品指数 + 广度 + 股指)
     if (marketData) {
       if (scanData.breadth && scanData.breadth.available) marketData.breadth = scanData.breadth;
@@ -9459,3 +9461,69 @@ if ($('priceAlertBtn')) $('priceAlertBtn').addEventListener('click', openPriceAl
 // 页面打开期间每 20 秒检查一次到价; 切回前台立即检查
 setInterval(() => { if (document.visibilityState === 'visible') _paCheck(); }, 20000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') _paCheck(); });
+
+// ==================== 市场扫描 · 最佳推荐（最确定性 × 利润最高） ====================
+let bestPickLoaded = false;
+async function loadBestPick(force = false) {
+  const body = $('bestPickBody');
+  if (!body) return;
+  if (bestPickLoaded && !force) return;
+  const btn = $('bestPickRefreshBtn');
+  setBtnLoading(btn, true);
+  if (force) body.innerHTML = '<div class="rec-loading"><span class="rec-spin"></span>正在重算最佳推荐...</div>';
+  try {
+    const res = await fetch(`/api/best-pick${force ? '?refresh=1' : ''}`, { cache: 'no-store' });
+    const d = await res.json();
+    renderBestPick(d);
+    bestPickLoaded = true;
+  } catch (e) { body.innerHTML = `<div class="temp-empty">最佳推荐暂不可用</div>`; }
+  finally { setBtnLoading(btn, false); }
+}
+function renderBestPick(d) {
+  const body = $('bestPickBody');
+  if (!body) return;
+  if (!d.available || !d.top) { body.innerHTML = `<div class="empty-hint">${escHtml(d.reason || '当前无满足确定性/利润门槛的标的')}</div>`; return; }
+  const noteEl = $('bestPickNote');
+  if (noteEl) noteEl.textContent = `共 ${d.total} 个达标 · 点击直达趋势详情`;
+  const dirCls = p => p.direction === 'up' ? 'up' : 'down';
+  const dirIcon = p => p.direction === 'up' ? '▲ 做多' : '▼ 做空';
+  const bar = (v, cls) => `<span class="bp-bar"><i class="${cls || ''}" style="width:${Math.max(0, Math.min(100, Number(v) || 0))}%"></i></span>`;
+  const t = d.top;
+  const hero = `<div class="bp-hero ${dirCls(t)}" data-symbol="${escHtml(t.symbol)}" data-name="${escHtml(t.name)}">
+    <div class="bp-hero-top">
+      <div class="bp-hero-name"><span class="bp-crown">🏆</span><b>${escHtml(t.name)}</b><i>${escHtml(t.symbol)}</i>
+        <span class="bp-dir ${dirCls(t)}">${dirIcon(t)}</span></div>
+      <div class="bp-hero-score"><b>${t.score}</b><span>综合分</span></div>
+    </div>
+    <div class="bp-hero-metrics">
+      <div class="bp-metric"><span>确定性</span>${bar(t.certainty)}$<b>${t.certainty}</b></div>
+      <div class="bp-metric"><span>利润空间</span>${bar(t.profit, 'profit')}<b>${t.profit}</b></div>
+    </div>
+    <div class="bp-hero-nums">
+      <span>现价 <b>${t.price ?? '—'}</b></span>
+      <span>盈亏比 <b>${t.rr}</b></span>
+      <span>历史剩余 <b>${t.hist_space}%</b></span>
+      <span>入场体检 <b>${t.entry_score}</b></span>
+      <span>趋势明确 <b>${t.clarity}</b></span>
+    </div>
+    <div class="bp-tags">${(t.tags || []).map(x => `<span class="bp-tag">${escHtml(x)}</span>`).join('')}</div>
+    <div class="bp-cta">点击进入趋势分析看结构 / 拍板详情 →</div>
+  </div>`;
+  const rows = (d.picks || []).map(p => `<div class="bp-row" data-symbol="${escHtml(p.symbol)}" data-name="${escHtml(p.name)}">
+    <span class="bp-rank">${p.rank}</span>
+    <span class="bp-row-name"><b>${escHtml(p.name)}</b><i>${escHtml(p.symbol)}</i></span>
+    <span class="bp-dir ${dirCls(p)}">${dirIcon(p)}</span>
+    <span class="bp-row-score"><b>${p.score}</b><small>确定性 ${p.certainty} / 利润 ${p.profit}</small></span>
+    <span class="bp-row-rr">RR ${p.rr} · 空间 ${p.hist_space}%</span>
+    <span class="bp-row-go">›</span>
+  </div>`).join('');
+  body.innerHTML = `
+    ${hero}
+    <div class="bp-list-title">综合榜 Top ${(d.picks || []).length} <span>点击任一行直达趋势分析</span></div>
+    <div class="bp-list">${rows}</div>
+    <div class="desk-foot">${escHtml(d.note)} <span class="bp-criteria">${escHtml(d.criteria)}</span></div>`;
+  body.querySelectorAll('[data-symbol][data-name]').forEach(el => {
+    el.addEventListener('click', () => jumpToVarietyMain(el.dataset.symbol, el.dataset.name));
+  });
+}
+if ($('bestPickRefreshBtn')) $('bestPickRefreshBtn').addEventListener('click', () => loadBestPick(true));

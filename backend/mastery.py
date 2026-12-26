@@ -561,3 +561,84 @@ def trade_audit() -> Dict:
         "note": "逐笔对账: 按「品种根代码 + 方向 + 开/平仓日前后5天」匹配信号台账；无系统信号不等于错，"
                 "仅表示当时无推荐记录。统计为个人历史复盘，不构成投资建议。",
     }
+
+
+# ==================== 8. 最佳推荐: 最确定性 × 利润最高 ====================
+def best_pick(limit: int = 5) -> Dict:
+    """从全市场扫描结果里挑「确定性高且利润空间足」的标的, 供点击跳到趋势分析看详情。
+    复用 scan_market 的日缓存, 不额外请求网络。
+    确定性 = 趋势明确度40% + 入场体检30% + 趋势延续15% + 活跃度15% (+资金同向±)
+    利润   = 盈亏比45% + 历史剩余空间40% + 波动空间15%
+    综合   = 确定性55% + 利润45%
+    硬门槛过滤掉贴历史极值(空间<5%)、入场体检不足、盈亏比过低、流动性差的品种。
+    全部为历史统计排序, 非预测、不构成投资建议。
+    """
+    scan = macro.scan_market(0, 100)
+    rows = scan.get("all_results") or []
+    if not rows:
+        return {"available": False, "reason": "扫描数据尚未就绪，请先执行一次市场扫描"}
+    cands = []
+    for r in rows:
+        t = r.get("trade") or {}
+        if r.get("direction") not in ("up", "down"):
+            continue
+        if (r.get("activity") or 0) < 45:
+            continue
+        if (t.get("score") or 0) < 58:
+            continue
+        if (t.get("rr") or 0) < 1.5:
+            continue
+        space = r.get("hist_space")
+        if space is None or float(space) < 5:
+            continue
+        clarity = float(r.get("clarity") or 0)
+        entry = float(t.get("score") or 0)
+        cont = float(r.get("continuity") or 0)
+        act = float(r.get("activity") or 0)
+        rr = float(t.get("rr") or 0)
+        atr = float(r.get("atr_pct") or 0)
+        d7 = (r.get("fundflow") or {}).get("d7") or {}
+        want = "long" if r["direction"] == "up" else "short"
+        align = 5 if d7.get("direction") == want else (-8 if d7.get("direction") else 0)
+        cert = min(100.0, clarity * 0.40 + entry * 0.30 + cont * 0.15 + act * 0.15 + align)
+        profit = (min(100.0, rr / 2.5 * 100) * 0.45
+                  + min(100.0, float(space) / 25 * 100) * 0.40
+                  + min(100.0, atr / 4 * 100) * 0.15)
+        total = cert * 0.55 + profit * 0.45
+        tags = []
+        if clarity >= 75:
+            tags.append("趋势明确")
+        if rr >= 1.8:
+            tags.append(f"盈亏比{rr:.2f}")
+        if float(space) >= 20:
+            tags.append(f"剩余空间{float(space):.0f}%")
+        if align > 0:
+            tags.append("资金同向")
+        if act >= 75:
+            tags.append("流动性好")
+        cands.append({
+            "symbol": r["symbol"], "name": r["name"], "exchange": r.get("exchange", ""),
+            "direction": r["direction"], "direction_cn": r["direction_cn"],
+            "price": r.get("price"), "score": round(total, 1),
+            "certainty": round(cert, 1), "profit": round(profit, 1),
+            "clarity": round(clarity, 1), "entry_score": round(entry, 1),
+            "rr": rr, "hist_space": float(space), "activity": round(act, 1),
+            "continuity": round(cont, 1), "atr_pct": round(atr, 2),
+            "fund_dir": d7.get("direction"), "fund_align": align > 0,
+            "tags": tags,
+        })
+    cands.sort(key=lambda x: (x["score"], x["certainty"]), reverse=True)
+    n = max(1, min(limit, 10))
+    picks = cands[:n]
+    for i, x in enumerate(picks):
+        x["rank"] = i + 1
+    top = picks[0] if picks else None
+    return {
+        "available": True, "top": top, "picks": picks,
+        "total": len(cands), "scan_time": scan.get("scan_time"),
+        "criteria": "确定性(趋势明确40%+入场体检30%+延续15%+活跃15%+资金同向±) × 55% "
+                    "+ 利润(盈亏比45%+历史剩余空间40%+波动15%) × 45%；"
+                    "过滤入场体检<58、盈亏比<1.5、活跃度<45、距3年极值空间<5% 的品种",
+        "note": "最佳推荐 = 当前扫描里「确定性 × 利润空间」综合分最高的标的，点击直达趋势分析看结构/拍板详情；"
+                "均为历史统计排序，非涨跌预测，不构成投资建议。",
+    }

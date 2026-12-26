@@ -459,6 +459,11 @@ def api_sector_panorama():
     return mastery.sector_panorama()
 
 
+@app.get("/api/best-pick")
+def api_best_pick(limit: int = 5):
+    return mastery.best_pick(max(1, min(limit, 10)))
+
+
 @app.post("/api/decision")
 def api_decision(req: DecisionRequest):
     return mastery.decision(req.symbol, req.name, req.period, req.limit, req.votes)
