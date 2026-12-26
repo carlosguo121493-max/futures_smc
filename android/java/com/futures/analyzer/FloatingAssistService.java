@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Handler;
@@ -38,8 +39,12 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 同花顺悬浮辅助（无障碍服务）
@@ -177,6 +182,17 @@ public class FloatingAssistService extends AccessibilityService {
     }
 
     // ---------------- 品种识别 ----------------
+    private static class TextPiece {
+        final String text;
+        final int top;
+        TextPiece(String text, int top) { this.text = text; this.top = top; }
+    }
+    private static final Pattern CONTRACT_RE = Pattern.compile("([A-Za-z]{1,2})\\s*(\\d{3,4})");
+
+    /**
+     * 识别当前品种：优先按屏幕顶部标题栏的合约代码（如 MA2703 -> MA），再按顶部中文名，
+     * 最后才全屏兜底。避免行情列表/资讯里别处的品种名（如"螺纹钢"）抢占当前品种。
+     */
     private void detectCurrent() {
         long now = System.currentTimeMillis();
         if (now - lastScan < 1500) return;
@@ -185,17 +201,65 @@ public class FloatingAssistService extends AccessibilityService {
         currentName = "";
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return;
-        StringBuilder sb = new StringBuilder();
-        collectText(root, sb, 0);
+        List<TextPiece> pieces = new ArrayList<TextPiece>();
+        collectText(root, pieces, 0);
         try { root.recycle(); } catch (Exception ignore) {}
-        String text = sb.toString();
-        if (text.isEmpty()) return;
-        // 与网页同步的品种表匹配（优先长名称，避免"棕榈"误匹配"棕榈油"）
+        if (pieces.isEmpty()) return;
+        Collections.sort(pieces, new Comparator<TextPiece>() {
+            @Override public int compare(TextPiece a, TextPiece b) { return a.top - b.top; }
+        });
+        int screenH = wm != null ? wm.getDefaultDisplay().getHeight() : 1600;
+        int topZone = (int) (screenH * 0.26);
+        StringBuilder topSb = new StringBuilder(), allSb = new StringBuilder();
+        for (TextPiece p : pieces) {
+            allSb.append(p.text).append(' ');
+            if (p.top <= topZone) topSb.append(p.text).append(' ');
+        }
         JSONArray vs;
         try {
             vs = new JSONArray(getSharedPreferences(PREFS, MODE_PRIVATE)
                     .getString(KEY_VARIETIES, "[]"));
         } catch (Exception e) { return; }
+        // 品种代码前缀 -> {symbol, name}，如 MA -> {MA0, 甲醇}
+        java.util.HashMap<String, String[]> codeMap = new java.util.HashMap<String, String[]>();
+        for (int i = 0; i < vs.length(); i++) {
+            JSONObject o = vs.optJSONObject(i);
+            if (o == null) continue;
+            String sym = o.optString("symbol", "");
+            String nm = o.optString("name", "");
+            if ("MARKET".equals(sym) || nm.length() < 2) continue;
+            String prefix = sym.replaceAll("[^A-Za-z]", "").toUpperCase(Locale.US);
+            if (prefix.length() >= 1 && !codeMap.containsKey(prefix)) {
+                codeMap.put(prefix, new String[]{sym, nm});
+            }
+        }
+        String[] hit = null;
+        if (topSb.length() > 0) hit = matchByCode(topSb.toString(), codeMap);
+        if (hit == null && topSb.length() > 0) hit = matchByName(topSb.toString(), vs);
+        if (hit == null) {
+            for (TextPiece p : pieces) {
+                hit = matchByCode(p.text, codeMap);
+                if (hit != null) break;
+            }
+        }
+        if (hit == null) hit = matchByName(allSb.toString(), vs);
+        if (hit != null) {
+            currentSymbol = hit[0];
+            currentName = hit[1];
+        }
+    }
+
+    private static String[] matchByCode(String s, java.util.Map<String, String[]> codeMap) {
+        if (s == null || s.isEmpty()) return null;
+        Matcher m = CONTRACT_RE.matcher(s);
+        while (m.find()) {
+            String[] v = codeMap.get(m.group(1).toUpperCase(Locale.US));
+            if (v != null) return v;
+        }
+        return null;
+    }
+
+    private static String[] matchByName(String text, JSONArray vs) {
         String bestSym = "", bestName = "";
         int bestLen = 0;
         for (int i = 0; i < vs.length(); i++) {
@@ -204,30 +268,46 @@ public class FloatingAssistService extends AccessibilityService {
             String sym = o.optString("symbol", "");
             String nm = o.optString("name", "");
             String search = o.optString("search", "");
-            if ("MARKET".equals(sym)) continue;
-            if (nm.length() < 2) continue;
+            if ("MARKET".equals(sym) || nm.length() < 2) continue;
             if (text.contains(nm) && nm.length() > bestLen) {
                 bestLen = nm.length(); bestSym = sym; bestName = nm;
             } else if (!search.isEmpty()) {
                 for (String kw : search.split("\\|")) {
-                    if (kw.length() >= 2 && text.contains(kw) && kw.length() > bestLen) {
+                    // 仅接受含中文的别名，避免英文缩写误命中
+                    if (kw.length() >= 2 && hasChinese(kw) && text.contains(kw) && kw.length() > bestLen) {
                         bestLen = kw.length(); bestSym = sym; bestName = nm;
                         break;
                     }
                 }
             }
         }
-        currentSymbol = bestSym;
-        currentName = bestName;
+        return bestLen > 0 ? new String[]{bestSym, bestName} : null;
     }
 
-    private static void collectText(AccessibilityNodeInfo node, StringBuilder sb, int depth) {
+    private static boolean hasChinese(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 0x4E00 && c <= 0x9FFF) return true;
+        }
+        return false;
+    }
+
+    private static void collectText(AccessibilityNodeInfo node, List<TextPiece> out, int depth) {
         if (node == null || depth > 18) return;
         CharSequence t = node.getText();
-        if (t != null && t.length() > 0 && t.length() < 80) sb.append(t).append(' ');
+        if (t != null && t.length() > 0 && t.length() < 80) {
+            String s = t.toString().trim();
+            // 跳过本悬浮面板自身文字，避免把上次识别/自选品种读回去
+            if (!s.contains("同花顺悬浮辅助") && !s.contains("识别到当前品种")
+                    && !s.contains("自选品种") && !s.contains("做多评估")) {
+                Rect r = new Rect();
+                try { node.getBoundsInScreen(r); } catch (Exception ignore) {}
+                out.add(new TextPiece(s, r.top));
+            }
+        }
         int n = node.getChildCount();
         for (int i = 0; i < n && i < 120; i++) {
-            collectText(node.getChild(i), sb, depth + 1);
+            collectText(node.getChild(i), out, depth + 1);
         }
     }
 
