@@ -3320,3 +3320,21 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
   .bp-row{grid-template-columns:18px 1fr 50px 68px 12px}
   .bp-row-rr{display:none}
 }
+/* ============ 自选清单 + 同花顺悬浮辅助引导 ============ */
+.watch-panel{margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(56,189,248,.05);border:1px solid rgba(56,189,248,.18)}
+.watch-head{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:700;color:var(--text1);margin-bottom:6px}
+.watch-head small{font-size:9px;color:#7dd3fc;background:rgba(56,189,248,.14);padding:1px 5px;border-radius:5px;margin-left:3px}
+.watch-head button{font-size:9px;padding:3px 7px;border-radius:5px;border:1px solid rgba(56,189,248,.4);background:rgba(56,189,248,.12);color:#7dd3fc;cursor:pointer;white-space:nowrap}
+.watch-head button:hover{background:rgba(56,189,248,.24)}
+.watch-chips{display:flex;flex-wrap:wrap;gap:5px}
+.watch-empty{font-size:9px;color:var(--text3);line-height:1.4}
+.watch-chip{display:inline-flex;align-items:center;gap:5px;font-size:10px;padding:3px 7px;border-radius:6px;cursor:pointer;
+  background:rgba(148,163,184,.1);border:1px solid rgba(148,163,184,.2);color:#e6f2ff}
+.watch-chip:hover{border-color:rgba(56,189,248,.45);background:rgba(56,189,248,.14)}
+.watch-chip i{font-style:normal;font-size:9px;color:var(--text3)}
+.watch-chip i:hover{color:#f85149}
+.assist-steps{font-size:11px;color:var(--text2);line-height:1.75}
+.assist-steps>b{display:block;color:#e6f2ff;font-size:12px;margin-bottom:6px}
+.assist-safe{margin-top:7px;font-size:9.5px;color:#8ff0cf;background:rgba(46,230,168,.08);border:1px solid rgba(46,230,168,.2);padding:6px 9px;border-radius:6px}
+.assist-open-btn{margin-top:10px}
+.assist-on{color:#8ff0cf}.assist-off{color:#fbbf24}

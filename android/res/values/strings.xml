@@ -3,4 +3,5 @@
     <string name="app_name">期货复盘</string>
     <string name="widget_desc">明日规划 + 各条闹铃提醒时段</string>
     <string name="widget_recommend_desc">在桌面查看明日观察推荐品种</string>
+    <string name="assist_desc">在同花顺等行情App上层显示悬浮辅助：自动识别当前品种、自选清单、一键做多/做空入场体检评估与跳转趋势详情。仅做评估与跳转，不模拟下单、不自动交易。</string>
 </resources>

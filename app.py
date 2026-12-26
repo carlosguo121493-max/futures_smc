@@ -295,6 +295,50 @@ def api_entry_check(req: EntryCheckRequest):
     return entry.evaluate_entry(req.model_dump())
 
 
+@app.get("/api/quick-eval")
+def api_quick_eval(symbol: str, direction: str = "long", name: str = ""):
+    """同花顺悬浮辅助一键评估: 按品种+方向给出精简体检结论, 供悬浮小窗快速展示。
+    复用日线缓存与 SMC/缠论/入场体检同一套模型, 不新造预测、不触发下单。"""
+    sym = (symbol or "").strip()
+    d = "short" if str(direction).lower() in ("short", "做空", "down") else "long"
+    if not sym or _is_market(sym):
+        return {"available": False, "reason": "请输入有效的期货品种代码"}
+    bars = data.get_bars(sym, "daily", 240)
+    if not bars or len(bars) < 60:
+        return {"available": False, "reason": "未获取到足够日线数据，请稍后再试"}
+    try:
+        s = smc.analyze(bars)
+        c = chan.analyze(bars)
+        combined = round((s.get("score", 0) + c.get("score", 0)) / 2)
+        req = {
+            "direction": d, "symbol": sym, "price": bars[-1]["close"],
+            "smc": s, "chan": c,
+            "combined": {"score": combined,
+                         "bias": "偏多" if combined > 20 else "偏空" if combined < -20 else "震荡"},
+            "bars": bars[-30:],
+        }
+        ev = entry.evaluate_entry(req)
+        if not ev.get("available"):
+            return {"available": False, "reason": ev.get("reason", "评估暂不可用")}
+        pl = ev.get("plan") or {}
+        top = sorted(ev.get("dims") or [], key=lambda x: x.get("score", 0) or 0, reverse=True)[:1]
+        vn = next((v["name"] for v in data.list_varieties() if v["symbol"] == sym), name or sym)
+        return {
+            "available": True, "symbol": sym, "name": vn,
+            "direction": d, "direction_cn": "做多" if d == "long" else "做空",
+            "price": bars[-1]["close"], "time": bars[-1].get("time", ""),
+            "score": ev.get("score"), "verdict": ev.get("verdict"),
+            "verdict_cn": ev.get("verdict_cn"), "risk": ev.get("risk"),
+            "entry": pl.get("entry"), "stop": pl.get("stop"),
+            "target1": pl.get("target1"), "target2": pl.get("target2"), "rr": pl.get("rr"),
+            "strongest_dim": (top[0].get("label") if top else ""),
+            "summary": ev.get("summary", ""),
+            "disclaimer": "历史数据体检，非涨跌预测，不构成投资建议；不涉及自动下单。",
+        }
+    except Exception as e:
+        return {"available": False, "reason": f"评估失败：{e}"[:80]}
+
+
 # ---------------- 宏观分析接口 ----------------
 @app.get("/api/macro")
 def api_macro(symbol: str, name: str = "", refresh: bool = False):

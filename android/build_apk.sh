@@ -19,7 +19,7 @@ mkdir -p build/gen build/classes build/dex
 "$BT/aapt2" link -o build/base.apk -I "$PLAT" \
   --manifest AndroidManifest.xml -R build/res.zip \
   --java build/gen --min-sdk-version 24 --target-sdk-version 34 \
-  --version-code 11 --version-name 1.7.3 --auto-add-overlay
+  --version-code 12 --version-name 1.8.0 --auto-add-overlay
 
 # 2) 编译 Java 源码
 javac -source 8 -target 8 -encoding UTF-8 -bootclasspath "$PLAT" \

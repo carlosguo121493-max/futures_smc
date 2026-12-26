@@ -36,6 +36,8 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ValueCallback<Uri[]> fileCallback;
     private String pendingTab = null;
+    private String pendingSymbol = null;
+    private String pendingName = null;
     private boolean loaded = false;
     private boolean notifAsked = false;
 
@@ -105,6 +107,10 @@ public class MainActivity extends Activity {
         handleIntent(getIntent());
         // 追加时间戳, 强制网关/浏览器返回最新首页(带 sharecode, 不影响鉴权)
         String url = START_URL + (START_URL.contains("?") ? "&" : "?") + "_t=" + System.currentTimeMillis();
+        // 无障碍服务已开启则同步一次状态
+        if (FloatingAssistService.isEnabled(this)) {
+            // 服务连接时会在 onServiceConnected 里置位，这里仅作保险
+        }
         webView.loadUrl(url);
     }
 
@@ -120,18 +126,38 @@ public class MainActivity extends Activity {
     }
 
     private void handleIntent(Intent intent) {
-        if (intent != null && "review".equals(intent.getStringExtra("tab"))) {
-            pendingTab = "review";
+        if (intent == null) return;
+        String tab = intent.getStringExtra("tab");
+        if (tab != null) pendingTab = tab;
+        String sym = intent.getStringExtra("symbol");
+        if (sym != null) {
+            pendingSymbol = sym;
+            pendingName = intent.getStringExtra("name");
         }
     }
 
     private void applyPendingTab() {
-        if (pendingTab == null || webView == null) return;
+        if (webView == null) return;
         final String tab = pendingTab;
+        final String sym = pendingSymbol;
+        final String nm = pendingName;
         pendingTab = null;
-        String js = "(function(){try{var b=document.querySelector('[data-tab=\"" + tab
-                + "\"]');if(b){b.click();window.scrollTo(0,0);}}catch(e){}})()";
+        pendingSymbol = null;
+        pendingName = null;
+        if (tab == null && sym == null) return;
+        String js = "(function(){try{"
+                + (tab != null ? "var b=document.querySelector('[data-tab=\"" + tab
+                        + "\"]');if(b){b.click();window.scrollTo(0,0);}" : "")
+                + (sym != null ? "if(typeof jumpToVarietyMain==='function'){jumpToVarietyMain("
+                        + jsStr(sym) + "," + jsStr(nm == null ? sym : nm) + ");}" : "")
+                + "}catch(e){}})()";
         webView.evaluateJavascript(js, null);
+    }
+
+    private static String jsStr(String s) {
+        if (s == null) return "''";
+        return "'" + s.replace("\\", "\\\\").replace("'", "\\'")
+                .replace("\n", "\\n").replace("\r", "\\r") + "'";
     }
 
     /** 把网页里的明日规划与明日推荐同步给原生侧，用于刷新桌面卡片
@@ -291,6 +317,40 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return false;
             }
+        }
+
+        /** 网页同步自选清单给悬浮辅助服务 */
+        @JavascriptInterface
+        public void syncWatchlist(String json) {
+            FloatingAssistService.saveWatchlist(MainActivity.this, json);
+        }
+
+        /** 网页同步品种表给悬浮辅助服务(做界面文字识别) */
+        @JavascriptInterface
+        public void syncVarieties(String json) {
+            FloatingAssistService.saveVarieties(MainActivity.this, json);
+        }
+
+        /** 悬浮辅助是否已开启 */
+        @JavascriptInterface
+        public boolean getAssistEnabled() {
+            return FloatingAssistService.isEnabled(MainActivity.this);
+        }
+
+        /** 引导用户去系统无障碍设置开启/关闭「同花顺悬浮辅助」 */
+        @JavascriptInterface
+        public void openAssistSettings() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                        startActivity(i);
+                    } catch (Exception e) {
+                        toast("请到系统设置 → 无障碍 → 已安装服务 → 期货复盘 中开启");
+                    }
+                }
+            });
         }
 
         /** 请求系统把指定小部件固定到桌面(OPPO 等机型小部件列表不显示时的兜底) */

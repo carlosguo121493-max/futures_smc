@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>期货 SMC + 缠论分析与复盘系统</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/style.css?v=20261226a">
+<link rel="stylesheet" href="/static/css/style.css?v=20261226b">
 </head>
 <body>
 <div class="scanline"></div>
@@ -39,6 +39,12 @@
       <!-- 最近使用: 搜索框下方, 最多5个, 无小标题 -->
       <div class="recent-varieties" id="recentVarieties" style="display:none">
         <div class="recent-chips" id="recentChips"></div>
+      </div>
+      <!-- 自选清单: 同步给同花顺悬浮辅助 -->
+      <div class="watch-panel" id="watchPanel">
+        <div class="watch-head"><span>⭐ 自选 <small id="watchCount">0</small></span>
+          <button id="watchAddCur" title="把当前品种加入自选">+ 当前品种</button></div>
+        <div class="watch-chips" id="watchChips"><span class="watch-empty">点「+ 当前品种」添加，悬浮辅助同步可见</span></div>
       </div>
       <!-- 搜索下拉候选: 默认隐藏, 点击搜索框后弹出 -->
       <div id="varietyList" class="variety-list search-dropdown">
@@ -540,6 +546,23 @@
     </div>
   </div>
 
+  <div class="review-card assist-card" id="assistCard">
+    <div class="card-head"><span class="card-icon">📱</span> 同花顺悬浮辅助
+      <span class="rec-head-note" id="assistStatus">检测中…</span>
+      <button id="assistRefreshBtn" class="btn-icon" title="刷新辅助状态"><span>↻</span></button>
+    </div>
+    <div class="card-body" id="assistBody">
+      <div class="assist-steps">
+        <b>用同花顺看盘时，悬浮球一键评估做多/做空、直达本 App 趋势详情</b>
+        <div>1. 左侧「⭐ 自选」加好常看品种（会自动同步到悬浮窗）；<br>
+          2. 点下方按钮到系统「无障碍」里开启「期货复盘 · 同花顺悬浮辅助」；<br>
+          3. 打开同花顺，点蓝色 📊 悬浮球 → 自动识别当前品种，选「做多/做空评估」或「看趋势」。</div>
+        <div class="assist-safe">🔒 仅做入场体检评估与跳转，不模拟下单、不自动交易；历史统计非预测。</div>
+      </div>
+      <button id="assistOpenBtn" class="btn-primary assist-open-btn">开启无障碍设置</button>
+    </div>
+  </div>
+
   <div class="review-card market-temp-card" id="marketTempCard">
     <div class="card-head"><span class="card-icon">🌡️</span> 市场温度
       <span class="rec-head-note" id="tempTime">全市场情绪 · 收盘后更新</span>
@@ -708,7 +731,7 @@
 </div>
 
 <script src="/static/js/lightweight-charts.min.js"></script>
-<script src="/static/js/app.js?v=20261226a"></script>
+<script src="/static/js/app.js?v=20261226b"></script>
 <script>
 // App 环境标记: 启用底部导航 + 精简顶栏
 (function () {

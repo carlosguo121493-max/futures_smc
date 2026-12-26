@@ -186,6 +186,7 @@ async function loadVarieties() {
     const res = await fetch('/api/varieties');
     const data = await res.json();
     state.varieties = data.varieties || [];
+    _syncVarietiesOnce();   // 同步品种表给同花顺悬浮辅助(识别用)
     // 搜索下拉默认不展开: 仅在点击搜索框后才渲染候选
     closeVarietyDropdown();
     renderRecentVarieties();
@@ -9527,3 +9528,101 @@ function renderBestPick(d) {
   });
 }
 if ($('bestPickRefreshBtn')) $('bestPickRefreshBtn').addEventListener('click', () => loadBestPick(true));
+
+// ==================== 自选清单 + 同花顺悬浮辅助 ====================
+const WATCH_KEY = 'futures_watchlist_v1';
+let watchlist = [];
+try { watchlist = JSON.parse(localStorage.getItem(WATCH_KEY) || '[]') || []; } catch (e) { watchlist = []; }
+let __varietiesSynced = false;
+
+function _watchSave() {
+  try { localStorage.setItem(WATCH_KEY, JSON.stringify(watchlist)); } catch (e) {}
+  renderWatchlistPanel();
+  _watchSyncNative();
+}
+function _watchSyncNative() {
+  try {
+    if (!window.AndroidPlan) return;
+    if (typeof window.AndroidPlan.syncWatchlist === 'function') {
+      window.AndroidPlan.syncWatchlist(JSON.stringify(watchlist));
+    }
+    if (!__varietiesSynced && Array.isArray(state.varieties) && state.varieties.length
+        && typeof window.AndroidPlan.syncVarieties === 'function') {
+      const slim = state.varieties.map(v => ({
+        symbol: v.symbol, name: v.name, search: v.search || ''
+      }));
+      window.AndroidPlan.syncVarieties(JSON.stringify(slim));
+      __varietiesSynced = true;
+    }
+  } catch (e) {}
+}
+function _watchAdd(symbol, name) {
+  if (!symbol || String(symbol).toUpperCase() === 'MARKET') return false;
+  if (watchlist.some(x => x.symbol === symbol)) return false;
+  watchlist.push({ symbol, name: name || symbol });
+  _watchSave();
+  return true;
+}
+function _watchRemove(symbol) {
+  watchlist = watchlist.filter(x => x.symbol !== symbol);
+  _watchSave();
+}
+function renderWatchlistPanel() {
+  const box = $('watchChips'), cnt = $('watchCount');
+  if (!box) return;
+  if (cnt) cnt.textContent = watchlist.length;
+  if (!watchlist.length) {
+    box.innerHTML = '<span class="watch-empty">点「+ 当前品种」添加，悬浮辅助同步可见</span>';
+    return;
+  }
+  box.innerHTML = watchlist.map(x => `<span class="watch-chip" data-symbol="${escHtml(x.symbol)}" data-name="${escHtml(x.name)}">${escHtml(x.name)}<i>✕</i></span>`).join('');
+  box.querySelectorAll('.watch-chip').forEach(ch => {
+    ch.addEventListener('click', e => {
+      if (e.target.tagName === 'I') {
+        _watchRemove(ch.dataset.symbol);
+        toast('已从自选移除 ' + ch.dataset.name);
+      } else {
+        jumpToVarietyMain(ch.dataset.symbol, ch.dataset.name);
+      }
+    });
+  });
+}
+if ($('watchAddCur')) $('watchAddCur').addEventListener('click', () => {
+  const sym = state.selectedContract && state.selectedContract.symbol;
+  const nm = state.selectedContract && state.selectedContract.name;
+  if (!sym || String(sym).toUpperCase() === 'MARKET') { toast('请先选一个具体品种', 'error'); return; }
+  toast(_watchAdd(sym, nm) ? `已加入自选：${nm}（已同步到悬浮辅助）` : '该品种已在自选中');
+});
+// 每次品种列表加载后同步品种表给原生（识别用）
+function _syncVarietiesOnce() {
+  if (__varietiesSynced) return;
+  _watchSyncNative();
+}
+
+function refreshAssistStatus() {
+  const st = $('assistStatus');
+  if (!st) return;
+  if (!window.AndroidPlan || typeof window.AndroidPlan.getAssistEnabled !== 'function') {
+    st.textContent = '网页版需安装 App 使用';
+    st.className = 'rec-head-note';
+    return;
+  }
+  let on = false;
+  try { on = !!window.AndroidPlan.getAssistEnabled(); } catch (e) {}
+  st.textContent = on ? '✓ 已开启悬浮辅助' : '未开启 · 点下方按钮授权';
+  st.className = 'rec-head-note ' + (on ? 'assist-on' : 'assist-off');
+}
+if ($('assistOpenBtn')) $('assistOpenBtn').addEventListener('click', () => {
+  if (window.AndroidPlan && typeof window.AndroidPlan.openAssistSettings === 'function') {
+    window.AndroidPlan.openAssistSettings();
+    toast('请在系统无障碍里开启「期货复盘 · 同花顺悬浮辅助」');
+  } else {
+    toast('请在手机上安装/打开期货复盘 App 后使用悬浮辅助', 'error');
+  }
+});
+if ($('assistRefreshBtn')) $('assistRefreshBtn').addEventListener('click', refreshAssistStatus);
+
+// 初始化
+renderWatchlistPanel();
+_watchSyncNative();
+refreshAssistStatus();
