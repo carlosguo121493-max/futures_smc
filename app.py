@@ -594,7 +594,10 @@ def index():
 @app.get("/download")
 def android_download_page():
     """Android 安装包下载页(手机浏览器打开)"""
-    return FileResponse(os.path.join(STATIC_DIR, "download.html"))
+    return FileResponse(
+        os.path.join(STATIC_DIR, "download.html"),
+        headers={"Cache-Control": "no-store, max-age=0"},
+    )
 
 
 @app.api_route("/download/app.apk", methods=["GET", "HEAD"])

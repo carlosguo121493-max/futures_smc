@@ -207,7 +207,7 @@ futures-analyzer/
 
 ## Android 应用（WebView 壳 + 桌面卡片）
 
-工程在 `android/` 目录，构建脚本 `android/build_apk.sh`，产物 `android/FuturesPlanner.apk`（亦可下载 `/workspace/FuturesPlanner.apk`）。
+工程在 `android/` 目录，构建脚本 `android/build_apk.sh`，产物 `android/FuturesPlanner.apk`；下载页 `/download/app.apk` 实际提供的是同步副本 `static/FuturesPlanner.apk`（每次升级 APK 需同步复制并更新 `static/download.html` 的版本号、大小、SHA-256 与功能描述）。
 
 - **安装**：打开下载页 `https://ab61eefeef900ebc6.app.workbuddy.host/download?sharecode=O252TOSNZD`（或 `/static/download.html`），点蓝色按钮下载 APK；首次需在系统里允许"安装未知来源应用"。下载页含下载链接复制、二维码、云盘 ZIP 备用通道、安装步骤与 SHA-256 校验。应用内是同一个网页（WebView 加载线上地址），数据/缓存都在本机 WebView 的 localStorage 中，与浏览器不互通。
 - **桌面两张卡片**（长按桌面 → 添加小部件 → 「期货复盘」，v1.1.0 起）：
@@ -290,3 +290,4 @@ python3 app.py                       # http://127.0.0.1:8000/
 - **网页更新（2026-12-25，v=20261225f，拍板卡片标题精简）**：「拍板 · 逆向推演 · 风控纪律」标题缩短为「拍板」，避免移动端卡片头拥挤导致「🔔 到价提醒 / 📈 划线看K线」按钮被挤出可视区。
 - **网页更新（2026-12-26，v=20261226a，市场扫描新增「最佳推荐」）**：① `backend/mastery.py` 新增 `best_pick()` 与 `/api/best-pick`，复用 `scan_market` 日缓存，按「确定性 55% + 利润空间 45%」对全市场排序：确定性=趋势明确度40%+入场体检30%+趋势延续15%+活跃度15%（资金同向±），利润=盈亏比45%+距3年极值剩余空间40%+波动15%；硬门槛过滤入场体检<58、盈亏比<1.5、活跃度<45、剩余空间<5% 的品种；② 市场扫描页顶部新增「🏆 最佳推荐 · 最确定 × 利润最高」卡片：第 1 名做主推 Hero（综合分、确定性/利润双进度条、现价/盈亏比/剩余空间/入场体检/趋势明确、亮点标签），下列综合榜 Top5，点击主推或任一行复用 `jumpToVarietyMain` 直达走势分析页看结构/拍板详情；切到扫描页或点「开始扫描」后自动刷新，明确标注历史统计排序、非预测、不构成投资建议。
 - **网页更新（2026-12-26，v=20261226b，同花顺悬浮辅助 + 自选清单同步）**：① 新增 Android 无障碍服务 `FloatingAssistService`（versionCode 12 / 1.8.0）：授权一次即可在同花顺上层显示可拖动悬浮球，自动读取当前界面文字与网页同步的品种表匹配当前品种；悬浮面板含识别品种 + 自选清单，每个品种可「▲做多评估 / ▼做空评估 / 📈看趋势」；评估调 `/api/quick-eval` 在悬浮小窗给出体检分、结论、入场/证伪/目标、盈亏比并附「进 App 看详情」，看趋势拉起 MainActivity 直达走势分析对应品种；红线：仅评估与跳转，不模拟下单、不自动交易。② 后端新增 `/api/quick-eval?symbol=&direction=` 精简评估接口（复用日线缓存与 SMC/缠论/入场体检）。③ 网页侧栏新增「⭐ 自选」面板（增删、localStorage、点击跳趋势），通过 `AndroidPlan.syncWatchlist/syncVarieties` 同步给原生；复盘页新增「📱 同花顺悬浮辅助」引导卡片（状态检测 + 一键跳无障碍设置）；MainActivity 桥接补齐并支持带 symbol/name 的 Intent 直达品种。④ 明确提示国产 ROM 可能需允许无障碍与后台保活、同花顺自绘K线文字无法读取但合约名一般可识别。
+- **下载页同步（2026-12-26，v1.8.0）**：把 v1.8.0（versionCode 12，83,578 字节，SHA-256 `7226406e…`）安装包从 `android/FuturesPlanner.apk` 复制到 `static/FuturesPlanner.apk`，使 `/download/app.apk` 提供新版；`static/download.html` 同步更新版本号、日期（2026-12-26）、大小（82 KB）、功能描述、v1.8.0 悬浮辅助开启步骤与校验值，云盘 ZIP 备用通道如实标注为旧版 v1.7.3；`/download` 响应加 `Cache-Control: no-store` 避免浏览器缓存旧页面。
