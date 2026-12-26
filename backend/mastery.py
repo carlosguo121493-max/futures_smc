@@ -419,13 +419,14 @@ def tape_structure(symbol: str, name: str = "", period: str = "daily", limit: in
     else:
         poc = vah = val = last
         profit = 50.0
-    # 止损单聚集带(估算): 近期摆动高低 + 整数关口
-    piv = _pivots(bars)
+    # 止损单聚集带(估算): 近20根摆动高低 + 0.4ATR, 并以现价 ±2.5ATR 限幅, 避免远期极值把带子拉得过远
+    piv = _pivots(bars, 20)
+    cap = 2.5 * atr
+    stop_up = round(min(piv["high"] + 0.4 * atr, last + cap), 2)
+    stop_dn = round(max(piv["low"] - 0.4 * atr, last - cap), 2)
     step_int = 10 ** max(0, int(math.log10(max(last, 1))) - 1)
-    round_up = math.ceil((piv["high"] + 0.3 * atr) / step_int) * step_int
-    round_dn = math.floor((piv["low"] - 0.3 * atr) / step_int) * step_int
-    stop_up = round(piv["high"] + 0.4 * atr, 2)
-    stop_dn = round(piv["low"] - 0.4 * atr, 2)
+    round_up = math.ceil((stop_up + 0.2 * atr) / step_int) * step_int
+    round_dn = math.floor((stop_dn - 0.2 * atr) / step_int) * step_int
     # 主动买卖压力代理: 近20根收盘位置加权
     recent = bars[-20:]
     buy = sell = 0.0
@@ -453,7 +454,7 @@ def tape_structure(symbol: str, name: str = "", period: str = "daily", limit: in
         + ("位于价值区上方，远离密集成本" if last > vah else ("位于价值区下方" if last < val else "处于价值区内部，多空成本交织")),
         f"近60根筹码约 {profit:.0f}% 位于现价下方（获利盘），{100 - profit:.0f}% 在上方（套牢盘）",
         f"主动买卖代理 {buy_pct:.0f}% 偏{'买' if buy_pct >= 50 else '卖'}（近20根收盘位置×成交量加权）",
-        f"上方空头止损估算带 {stop_up}（整数关口 {round_up}）、下方多头止损估算带 {stop_dn}（关口 {round_dn}），突破易触发挤压",
+        f"上方空头止损估算带 {stop_up}（整数关口 {round_up}）、下方多头止损估算带 {stop_dn}（关口 {round_dn}），基于近20根摆动高低±0.4ATR并以现价±2.5ATR限幅，突破易触发挤压",
     ]
     return {
         "available": True, "symbol": symbol, "name": name, "price": last,
