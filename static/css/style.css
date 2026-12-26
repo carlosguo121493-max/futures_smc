@@ -3333,8 +3333,3 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
 .watch-chip:hover{border-color:rgba(56,189,248,.45);background:rgba(56,189,248,.14)}
 .watch-chip i{font-style:normal;font-size:9px;color:var(--text3)}
 .watch-chip i:hover{color:#f85149}
-.assist-steps{font-size:11px;color:var(--text2);line-height:1.75}
-.assist-steps>b{display:block;color:#e6f2ff;font-size:12px;margin-bottom:6px}
-.assist-safe{margin-top:7px;font-size:9.5px;color:#8ff0cf;background:rgba(46,230,168,.08);border:1px solid rgba(46,230,168,.2);padding:6px 9px;border-radius:6px}
-.assist-open-btn{margin-top:10px}
-.assist-on{color:#8ff0cf}.assist-off{color:#fbbf24}
