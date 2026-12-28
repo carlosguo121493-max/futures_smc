@@ -520,7 +520,13 @@ def api_decision(req: DecisionRequest):
 
 @app.get("/api/tape")
 def api_tape(symbol: str, name: str = "", period: str = "daily", limit: int = 240):
-    return mastery.tape_structure(symbol, name, period, limit)
+    d = mastery.tape_structure(symbol, name, period, limit)
+    try:
+        # 推进效率 / 吸收预警: 用 5 分钟线做估算代理，与日线盘口结构互补
+        d["absorption"] = mastery.absorption_proxy(data.get_bars(symbol, "5", 120))
+    except Exception:
+        d["absorption"] = {"available": False, "note": "分钟线数据暂不可用"}
+    return d
 
 
 @app.get("/api/trade-audit")

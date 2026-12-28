@@ -1569,6 +1569,35 @@ function renderEffStrip(eff) {
   const strip = $('effStrip');
   if (strip) strip.innerHTML = efficiencyHtml(eff);
 }
+// 推进效率 / 吸收预警（分钟线估算代理，非逐笔订单流）
+function absorptionHtml(ab) {
+  if (!ab || !ab.available) return '';
+  const tone = ab.level === 'strong' ? 'abs-strong' : ab.level === 'mild' ? 'abs-mild' : 'abs-none';
+  const effPct = Math.max(0, Math.min(100, Math.round((ab.eff_ratio || 0) * 100)));
+  const volPct = Math.max(0, Math.min(100, Math.round((ab.vol_ratio || 0) * 100)));
+  return `<div class="eff-box abs-box ${tone}" title="${_hesc(ab.method || '')}">
+    <div class="eff-head">推进效率 / 吸收预警 <span>分钟线估算代理 · 非逐笔订单流</span></div>
+    <div class="eff-rows">
+      <div class="eff-row"><span class="eff-lb">推进</span><span class="eff-bar"><i style="width:${effPct}%;background:${ab.absorbed ? '#fbbf24' : '#38bdf8'}"></i></span><b>${(ab.eff_ratio || 0).toFixed(2)}×</b><em class="eff-tag">后6根 / 前6根</em></div>
+      <div class="eff-row"><span class="eff-lb">量能</span><span class="eff-bar"><i style="width:${volPct}%;background:#a78bfa"></i></span><b>${(ab.vol_ratio || 0).toFixed(2)}×</b><em class="eff-tag">放量滞涨 ${ab.stall_count}/10</em></div>
+    </div>
+    <div class="eff-note">${_hesc(ab.note || '')}</div>
+  </div>`;
+}
+// 边界试探三分法：吃掉 / 挡住 / 撤掉（日线 OHLCV 估算代理）
+function probeTrichotomyHtml(t) {
+  if (!t || !t.available) return '';
+  const cell = (cls, name, n) => `<span class="tri-cell ${cls}"><b>${n}</b>${name}</span>`;
+  return `<div class="eff-box tri-box" title="${_hesc(t.method || '')}">
+    <div class="eff-head">边界三分法 · 吃掉 / 挡住 / 撤掉 <span>日线估算代理 · 不参与打分</span></div>
+    <div class="tri-cells">
+      ${cell('tri-eat', '吃掉·击穿', t.eaten)}
+      ${cell('tri-block', '挡住·有量挡回', t.blocked)}
+      ${cell('tri-pull', '撤掉·无量假碰', t.pulled)}
+    </div>
+    <div class="eff-note">${_hesc(t.note || '')}</div>
+  </div>`;
+}
 function renderGate(pendingText) {
   const body = $('gateBody'), vd = $('gateVerdict'), sub = $('gateSub');
   if (!body) return;
@@ -6125,6 +6154,7 @@ function renderReadiness(d) {
     <div class="rd-meta">箱体 ${d.range_low} ~ ${d.range_high}（宽 ${d.range_width_pct}%）· POC ${d.poc} · ${d.peak_shape} · 试探 ${d.probe_count} 次(${d.probe_dir}) · 压缩 ${d.compress_days} 天 · 分位 ${d.width_pctile} · 量比 ${d.vol_ratio} · 持仓 ${d.hold_chg > 0 ? '+' : ''}${d.hold_chg}%</div>
     <div class="rd-note">${d.note}</div>
     <div class="rd-hint">不预判方向：只标记条件概率升高的状态与触发/失效价。突破后用量度目标评估空间，反向破位立即放弃。点击「做多触发 / 做空触发」可看对应K线计划与文字说明；图层开关「蓄势区间/触发价」可在 K 线上显示。</div>
+    ${probeTrichotomyHtml(d.probe_trichotomy)}
     ${efficiencyHtml(d.efficiency)}`;
 
   state.currentReadiness = d;
@@ -9027,6 +9057,7 @@ function renderTape(d) {
     ${bar('主动买压', pr.buy_pct, 'up')}
     ${bar('主动卖压', pr.sell_pct, 'down')}
     ${wallsHtml}
+    ${absorptionHtml(d.absorption)}
     <div class="desk-note tape-note-click" id="tapeNoteClick" title="点击在K线图上用价位线直观查看">${(d.lines || []).map(escHtml).join('<br>')}<br><span style="color:#7dd3fc">📈 点击此处或右上角「划线看K线」，在K线图上直观查看价值区与止损带</span></div>
     <div class="desk-foot">${escHtml(d.disclaimer)}</div>`;
   const noteEl = $('tapeNoteClick');

@@ -276,6 +276,7 @@ def _compute(bars: List[Dict], options: Optional[Dict] = None) -> Dict:
         "peak_shape": vp["peak_shape"],
         "probe_count": probe["count"], "probe_up": probe["up"], "probe_down": probe["down"],
         "probe_dir": probe["dir"], "probe_recover": round(probe["recover"], 1),
+        "probe_trichotomy": probe_trichotomy(bars, range_high, range_low, atr),
         "compress_days": days, "width_pctile": round(pctile, 1),
         "atr_pct": round(atr / price * 100, 2),
         "vol_ratio": round(vr, 2), "hold_chg": round(hold_chg, 2),
@@ -337,4 +338,68 @@ def analyze_efficiency(bars: List[Dict]) -> Dict:
         "d20": e20,
         "note": note,
         "method": "效率比 ER = |区间净位移| / Σ|逐日变化|；噪音度 = 1 − ER。数值越高越单边，越低越震荡；仅作信号降噪解读，不构成买卖建议。",
+    }
+
+
+def probe_trichotomy(bars: List[Dict], range_high: float, range_low: float,
+                     atr: float, lookback: int = WIN) -> Dict:
+    """边界试探「吃掉 / 撤掉 / 挡住」三分法（日线 OHLCV 估算代理）。
+
+    借鉴挂单热力图的三种结局，用可得的成交量与收盘位置做近似：
+      吃掉：收盘有效越过箱体边界（阻力/支撑被击穿）；
+      挡住：长影线触及边界后收盘退回箱体内 ≥25%，且量不低于均量 0.85×（有量承接/压制）；
+      撤掉：同样影线触及后收回，但量明显低于均量 0.85×（无量假碰，疑似挂单撤掉/无效试探）。
+    不参与蓄势度打分、不新增买卖信号，仅解释「这次触碰到底算不算数」。
+    """
+    seg = bars[-lookback:] if bars else []
+    if len(seg) < 5 or atr <= 0:
+        return {"available": False, "note": "数据不足，无法做边界三分法"}
+    vol_ma = sum(float(b.get("volume") or 0) for b in seg) / len(seg)
+    rng = max(1e-9, range_high - range_low)
+    eaten = blocked = pulled = 0
+    eaten_up = eaten_dn = blocked_up = blocked_dn = pulled_up = pulled_dn = 0
+    for b in seg:
+        o, c = float(b["open"]), float(b["close"])
+        h, l = float(b["high"]), float(b["low"])
+        body = abs(c - o)
+        uw, lw = h - max(o, c), min(o, c) - l
+        thr = max(1.0 * body, 0.45 * atr)
+        vr = (float(b.get("volume") or 0) / vol_ma) if vol_ma > 0 else 1.0
+        if c >= range_high + 0.02 * rng:
+            eaten += 1; eaten_up += 1
+        elif c <= range_low - 0.02 * rng:
+            eaten += 1; eaten_dn += 1
+        elif (h >= range_high - 0.15 * rng and uw > thr) or (l <= range_low + 0.15 * rng and lw > thr):
+            is_up = h >= range_high - 0.15 * rng and uw > thr
+            if vr >= 0.85:
+                blocked += 1
+                if is_up: blocked_up += 1
+                else: blocked_dn += 1
+            else:
+                pulled += 1
+                if is_up: pulled_up += 1
+                else: pulled_dn += 1
+    total = eaten + blocked + pulled
+    if not total:
+        return {"available": True, "total": 0, "eaten": 0, "blocked": 0, "pulled": 0,
+                "dominant": "none", "note": f"近{lookback}日未出现明显边界触碰"} 
+    dominant = "eaten" if eaten >= blocked and eaten >= pulled else ("blocked" if blocked >= pulled else "pulled")
+    verdict = {
+        "eaten": "边界正被击穿，阻力/支撑有被吃掉的迹象，突破后跟进意愿较强",
+        "blocked": "边界有量挡回，承接/压制仍在，勿把影线当有效突破",
+        "pulled": "多为无量假碰，挂单稳定性差，突破/确认信号易失真",
+    }[dominant]
+    label = {"eaten": "吃掉", "blocked": "挡住", "pulled": "撤掉"}
+    note = (f"近{lookback}日边界共 {total} 次：吃掉（收盘击穿）{eaten} 次、"
+            f"挡住（有量挡回）{blocked} 次、撤掉（无量假碰）{pulled} 次 → {verdict}。"
+            f"主导：{label[dominant]}。")
+    return {
+        "available": True, "total": total,
+        "eaten": eaten, "blocked": blocked, "pulled": pulled,
+        "eaten_up": eaten_up, "eaten_dn": eaten_dn,
+        "blocked_up": blocked_up, "blocked_dn": blocked_dn,
+        "pulled_up": pulled_up, "pulled_dn": pulled_dn,
+        "dominant": dominant, "note": note,
+        "method": "基于日线OHLCV与相对成交量估算：收盘越界=吃掉；有量影线收回=挡住；无量影线收回=撤掉。"
+                  "非真实逐笔挂单/撤单数据，不参与打分、不产生买卖信号。",
     }

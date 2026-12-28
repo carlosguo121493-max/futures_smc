@@ -469,6 +469,62 @@ def tape_structure(symbol: str, name: str = "", period: str = "daily", limit: in
     }
 
 
+def absorption_proxy(bars: List[Dict]) -> Dict:
+    """推进效率 / 吸收预警（分钟线估算代理，非逐笔订单流）。
+
+    借鉴订单流「同样时间里主动买量变大、价格却推不动」的思路：
+      · 近 12 根分前后两半，比较单位成交量推进幅度 Σ|开收差| / Σ成交量，
+        量能未降而推进效率明显衰减 → 前进方向被对面吸收；
+      · 近 10 根中「放量(≥1.2×均量)但实体推进 ≤0.3×ATR」的滞涨 K 计数，
+        分阳线（上方抛压吸收）与阴线（下方买盘承接）。
+    """
+    if not bars or len(bars) < 16:
+        return {"available": False, "note": "分钟线数据不足，无法计算推进效率"}
+    o = [float(b.get("open") or 0) for b in bars]
+    c = [float(b.get("close") or 0) for b in bars]
+    h = [float(b.get("high") or 0) for b in bars]
+    l = [float(b.get("low") or 0) for b in bars]
+    v = [float(b.get("volume") or 0) for b in bars]
+    tr = [max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1])) for i in range(1, len(bars))]
+    atr = sum(tr[-20:]) / len(tr[-20:]) if tr else 0.0
+    vol_ma = sum(v[-24:]) / len(v[-24:]) if len(v) >= 24 else sum(v) / len(v)
+    a, b = bars[-12:-6], bars[-6:]
+    va = sum(v[-12:-6]); vb = sum(v[-6:])
+    pa = sum(abs(c[i] - o[i]) for i in range(len(bars) - 12, len(bars) - 6))
+    pb = sum(abs(c[i] - o[i]) for i in range(len(bars) - 6, len(bars)))
+    if va <= 0 or vb <= 0 or atr <= 0:
+        return {"available": False, "note": "成交量/波动数据不足，无法计算推进效率"}
+    eff_a, eff_b = pa / va, pb / vb
+    eff_ratio = round(eff_b / eff_a, 2)
+    vol_ratio = round(vb / va, 2)
+    stall_up = stall_dn = 0
+    for i in range(len(bars) - 10, len(bars)):
+        if v[i] >= 1.2 * vol_ma and abs(c[i] - o[i]) <= 0.3 * atr:
+            if c[i] >= o[i]:
+                stall_up += 1
+            else:
+                stall_dn += 1
+    stall = stall_up + stall_dn
+    absorbed = eff_ratio < 0.7 and (vol_ratio >= 0.9 or stall >= 2)
+    level = "strong" if (eff_ratio < 0.5 and stall >= 3) else ("mild" if absorbed else "none")
+    side = "上方抛压吸收" if stall_up > stall_dn else "下方买盘承接" if stall_dn > stall_up else "双向胶着"
+    eff_cn = "推进效率衰减" if eff_ratio < 1 else "推进效率提升"
+    note = (
+        f"近12根分钟K：后6根量能为前6根的 {vol_ratio:.2f}×，单位量推进为前段的 {eff_ratio:.2f}×（{eff_cn}）；"
+        f"放量滞涨 {stall}/10 根（阳 {stall_up} / 阴 {stall_dn}）→ "
+        + (f"{side}，买/卖盘被对面承接，价格越来越难推进，突破/吞没类确认易失真"
+           if absorbed else "量价推进基本同步，未见明显吸收")
+    )
+    return {
+        "available": True,
+        "eff_ratio": eff_ratio, "vol_ratio": vol_ratio,
+        "stall_up": stall_up, "stall_dn": stall_dn, "stall_count": stall,
+        "level": level, "side": side, "absorbed": absorbed, "note": note,
+        "method": "推进效率=Σ|开收差|÷Σ成交量；放量滞涨=量≥1.2×均量且实体≤0.3×ATR。"
+                  "基于分钟K线估算，非真实逐笔主动买卖/挂单，仅作信号降噪解读，不构成买卖建议。",
+    }
+
+
 # ==================== 5. 逐笔复盘: 决策对账 ====================
 def _norm_root(sym: str, varieties: List[Dict]) -> str:
     v = recommend._root(sym, varieties)
