@@ -9023,6 +9023,18 @@ async function loadTape() {
     renderTape(d);
   } catch (e) { body.innerHTML = `<div class="temp-empty">盘口拆解暂不可用</div>`; }
 }
+// 路况小图标(内联 SVG, 不依赖系统 emoji 字体)
+function roadIcon(kind) {
+  const p = {
+    road: '<path d="M3 13 L6 3 M13 13 L10 3" stroke="#7dd3fc" stroke-width="1.3"/><path d="M8 4v2M8 8v2M8 12v2" stroke="#bae6fd" stroke-width="1.2" stroke-dasharray="1.5 1.5"/>',
+    pin: '<path d="M8 14s4.5-4.2 4.5-7.7A4.5 4.5 0 0 0 3.5 6.3C3.5 9.8 8 14 8 14z" fill="rgba(56,189,248,.22)" stroke="#7dd3fc" stroke-width="1.3"/><circle cx="8" cy="6.3" r="1.6" fill="#7dd3fc"/>',
+    fuel: '<rect x="3" y="4" width="7" height="10" rx="1.5" fill="rgba(46,230,168,.18)" stroke="#7ee6c0" stroke-width="1.2"/><path d="M10 7h2l1.5 2v4a1.3 1.3 0 0 1-2.6 0V9H10" fill="none" stroke="#7ee6c0" stroke-width="1.2"/><path d="M5 7h3" stroke="#7ee6c0" stroke-width="1.2"/>',
+    car: '<path d="M3 10.5l1.2-3.2A1.5 1.5 0 0 1 5.6 6.2h4.8a1.5 1.5 0 0 1 1.4 1.1L13 10.5" fill="rgba(255,91,110,.22)" stroke="#ff9ba7" stroke-width="1.2"/><rect x="2.5" y="10" width="11" height="3" rx="1" fill="rgba(255,91,110,.2)" stroke="#ff9ba7" stroke-width="1.2"/><circle cx="5" cy="13.2" r="1.1" fill="#ff9ba7"/><circle cx="11" cy="13.2" r="1.1" fill="#ff9ba7"/>',
+    barrier: '<rect x="2" y="6.5" width="12" height="5" rx="1" fill="rgba(251,191,36,.16)" stroke="#fbbf24" stroke-width="1.2"/><path d="M4 6.5l2 5M8 6.5l2 5M12 6.5l1.5 3.8" stroke="#fbbf24" stroke-width="1.1"/><path d="M5 11.5v2M11 11.5v2" stroke="#fbbf24" stroke-width="1.2"/>',
+    carmini: '<path d="M1 4l1-1.5h2L5 4" fill="none" stroke="#7ee6c0" stroke-width="1"/><rect x="1" y="4" width="5" height="2.5" rx=".6" fill="rgba(46,230,168,.35)" stroke="#7ee6c0" stroke-width=".9"/><circle cx="2.2" cy="6.8" r=".7" fill="#7ee6c0"/><circle cx="4.8" cy="6.8" r=".7" fill="#7ee6c0"/>'
+  }[kind] || '';
+  return `<svg class="road-ic" viewBox="0 0 16 16" aria-hidden="true">${p}</svg>`;
+}
 // 盘口「路况比喻」白话解读: 把价值区/筹码/止损带翻译成高速路况, 返回逐条 HTML
 function tapeRoadRows(d) {
   const va = d.value_area || {}, ch = d.chips || {}, pr = d.pressure || {}, st = d.stops || {};
@@ -9035,17 +9047,17 @@ function tapeRoadRows(d) {
     : pr.sell_pct >= 58 ? '卖车明显更急，往回倒的压力大'
     : '两边都不急，属于拉锯状态';
   return [
-    { ic: '🛣️', t: '主干道', h: `<em>${va.val}</em> ~ <em>${va.vah}</em> 是近 60 根里 70% 车（成交）跑过的路段；最堵点 <em>POC ${va.poc}</em>` },
-    { ic: '📍', t: '当前车在哪', h: `现价 <em>${d.price}</em>：${pos}` },
-    { ic: '⛽', t: '前后车况', h: `下方获利车 <em>${Math.round(ch.profit_pct || 0)}%</em>（随时可能兑现下车），上方套牢车 <em>${Math.round(ch.trap_pct || 0)}%</em>（回本就想走，形成压力）` },
-    { ic: '🏎️', t: '谁在踩油门', h: `主动买 <em>${Math.round(pr.buy_pct || 0)}%</em> / 主动卖 <em>${Math.round(pr.sell_pct || 0)}%</em>：${pressure}` },
-    { ic: '🚧', t: '两端堵点', h: `上方空头止损 <em>${st.up}</em>（关口 ${st.round_up}）、下方多头止损 <em>${st.down}</em>（关口 ${st.round_dn}）→ 冲破任一端容易触发扎堆通行（挤压）` },
+    { ic: 'road', t: '主干道', h: `<em>${va.val}</em> ~ <em>${va.vah}</em> 是近 60 根里 70% 车（成交）跑过的路段；最堵点 <em>POC ${va.poc}</em>` },
+    { ic: 'pin', t: '当前车在哪', h: `现价 <em>${d.price}</em>：${pos}` },
+    { ic: 'fuel', t: '前后车况', h: `下方获利车 <em>${Math.round(ch.profit_pct || 0)}%</em>（随时可能兑现下车），上方套牢车 <em>${Math.round(ch.trap_pct || 0)}%</em>（回本就想走，形成压力）` },
+    { ic: 'car', t: '谁在踩油门', h: `主动买 <em>${Math.round(pr.buy_pct || 0)}%</em> / 主动卖 <em>${Math.round(pr.sell_pct || 0)}%</em>：${pressure}` },
+    { ic: 'barrier', t: '两端堵点', h: `上方空头止损 <em>${st.up}</em>（关口 ${st.round_up}）、下方多头止损 <em>${st.down}</em>（关口 ${st.round_dn}）→ 冲破任一端容易触发扎堆通行（挤压）` },
   ];
 }
 function tapeRoadHtml(d) {
-  return `<div class="road-box"><div class="road-title">🚗 路况白话 <small>把盘口想成一条高速：堵在哪、谁在赶路、哪儿容易追尾</small></div>` +
+  return `<div class="road-box"><div class="road-title">${roadIcon('carmini')} 路况白话 <small>把盘口想成一条高速：堵在哪、谁在赶路、哪儿容易追尾</small></div>` +
     `<div class="road-rows">${tapeRoadRows(d).map(r =>
-      `<div class="road-row"><span class="road-ic">${r.ic}</span><div><b>${r.t}</b>${r.h}</div></div>`).join('')}</div></div>`;
+      `<div class="road-row">${roadIcon(r.ic)}<div><b>${r.t}</b>${r.h}</div></div>`).join('')}</div></div>`;
 }
 // 盘口「路况示意」小图: 按成交量分布画车道和小车, 标注 VAL/POC/现价/VAH/止损带
 function tapeRoadMapSvg(d) {
@@ -9072,8 +9084,8 @@ function tapeRoadMapSvg(d) {
     `<rect x="${pad}" y="50" width="${plotW}" height="14" rx="3" fill="rgba(148,163,184,.12)" stroke="rgba(148,163,184,.25)"/>` +
     `<line x1="${pad}" y1="57" x2="${W - pad}" y2="57" stroke="rgba(226,232,240,.35)" stroke-width="1" stroke-dasharray="6 6"/>` +
     bars +
-    `<text x="${pad + 2}" y="63" fill="#8ff0cf" font-size="7" font-family="sans-serif">🚗 获利区</text>` +
-    `<text x="${W - pad - 2}" y="63" fill="#ffb3be" font-size="7" text-anchor="end" font-family="sans-serif">🚧 套牢区</text>` +
+    `<text x="${pad + 2}" y="63" fill="#8ff0cf" font-size="7" font-family="sans-serif">获利区</text>` +
+    `<text x="${W - pad - 2}" y="63" fill="#ffb3be" font-size="7" text-anchor="end" font-family="sans-serif">套牢区</text>` +
     mark(st.down, '#3fb950', '下堵点', 10) +
     mark(va.val, '#a78bfa', 'VAL', 76) +
     mark(va.poc, '#c4b5fd', 'POC', 88) +
@@ -9089,7 +9101,7 @@ function renderTape(d) {
   if (!d.available) { body.innerHTML = `<div class="empty-hint">${escHtml(d.reason || '暂不可用')}</div>`; if (chip) chip.textContent=''; if (btn) btn.hidden=true; return; }
   if (btn) btn.hidden = false;
   const va = d.value_area, ch = d.chips, pr = d.pressure, st = d.stops;
-  if (chip) { chip.textContent = '🛣️ 价值区'; chip.className = 'hd-chip info'; }
+  if (chip) { chip.innerHTML = roadIcon('road') + ' 价值区'; chip.className = 'hd-chip info'; }
   const bar = (label, pct, cls) => `<div class="tape-row"><span>${label}</span><div class="tape-bar"><i class="${cls}" style="width:${Math.min(100, pct)}%"></i></div><b>${pct.toFixed(1)}%</b></div>`;
   let wallsHtml = '';
   if (d.walls && d.walls.available) {
@@ -9104,16 +9116,16 @@ function renderTape(d) {
       <div class="desk-kpi"><span>上方空头止损带</span><b class="up">${st.up}</b></div>
       <div class="desk-kpi"><span>下方多头止损带</span><b class="down">${st.down}</b></div>
     </div>
-    ${tapeRoadMapSvg(d) ? `<div class="desk-sec">🛣️ 路况示意 <small>柱子越高=那个价位换手越多 · 绿=现价下方 · 红=现价上方</small></div>${tapeRoadMapSvg(d)}` : ''}
+    ${tapeRoadMapSvg(d) ? `<div class="desk-sec">${roadIcon('road')} 路况示意 <small>柱子越高=那个价位换手越多 · 绿=现价下方 · 红=现价上方</small></div>${tapeRoadMapSvg(d)}` : ''}
     ${tapeRoadHtml(d)}
-    <div class="desk-sec">📊 数字明细</div>
+    <div class="desk-sec">数字明细</div>
     ${bar('获利盘（现价下方）', ch.profit_pct, 'down')}
     ${bar('套牢盘（现价上方）', ch.trap_pct, 'up')}
     ${bar('主动买压', pr.buy_pct, 'up')}
     ${bar('主动卖压', pr.sell_pct, 'down')}
     ${wallsHtml}
     ${absorptionHtml(d.absorption)}
-    <button class="road-kline-btn" id="tapeNoteClick">📈 在 K 线图上直观看价位线 →</button>
+    <button class="road-kline-btn" id="tapeNoteClick">在 K 线图上直观看价位线 →</button>
     <div class="desk-foot">${escHtml(d.disclaimer)}</div>`;
   const noteEl = $('tapeNoteClick');
   if (noteEl) noteEl.addEventListener('click', () => openTapeKline(d));
@@ -9176,7 +9188,7 @@ async function openTapeKline(d) {
       `<span class="idx-meta-chg ${cls}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%（较前一根）</span>`;
 
     tapeChart = createChart(box, {
-      width: box.clientWidth || 640, height: Math.max(300, Math.min(460, window.innerHeight * 0.52)),
+      width: box.clientWidth || 640, height: Math.max(220, Math.min(360, window.innerHeight * 0.40)),
       layout: { background: { type: ColorType.Solid, color: '#0d1424' }, textColor: '#93a4c4', fontSize: 11 },
       grid: { vertLines: { color: 'rgba(99,132,196,.08)' }, horzLines: { color: 'rgba(99,132,196,.08)' } },
       rightPriceScale: { borderColor: 'rgba(99,132,196,.22)' },
@@ -9211,8 +9223,8 @@ async function openTapeKline(d) {
     const periods = [...new Set([period, 'daily', '60', '5'])].slice(0, 4);
     const pName = x => x === 'daily' ? '日K' : `${x}分钟`;
     const periodSwitch = periods.map(x => `<button class="idx-period-btn ${x === p ? 'on' : ''}" data-p="${x}">${pName(x)}</button>`).join('');
-    const explain = `<div class="plan-explain"><div class="plan-explain-title">🚗 路况白话 <span style="font-weight:400;color:var(--text3)">· 基于 K 线与期权持仓估算，非真实五档/逐笔挂单</span></div>` +
-      tapeRoadRows(d).map(r => `<div class="plan-row"><b>${r.ic} ${r.t}</b>${r.h}</div>`).join('') +
+    const explain = `<div class="plan-explain"><div class="plan-explain-title">${roadIcon('carmini')} 路况白话 <span style="font-weight:400;color:var(--text3)">· 基于 K 线与期权持仓估算，非真实五档/逐笔挂单</span></div>` +
+      tapeRoadRows(d).map(r => `<div class="plan-row"><b>${roadIcon(r.ic)} ${r.t}</b>${r.h}</div>`).join('') +
       `<div class="plan-hint">${escHtml(d.disclaimer || '')}</div></div>`;
     $('idxModalFoot').innerHTML =
       `<span class="idx-foot-note">${pTagNow} · 紫虚线=价值区 · 紫点线=POC · 蓝线=现价 · 红/绿线=止损带 · 橙虚线=整数关口</span>` +

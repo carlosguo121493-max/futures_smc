@@ -2209,8 +2209,8 @@ tr:hover td{background:rgba(56,189,248,.04)}
 .idx-meta-n{margin-left:auto;color:var(--text3);font-size:11px}
 .idx-loading,.idx-err{color:var(--text3);padding:6px 0}
 .idx-err{color:#f85149}
-.idx-modal-chart{width:100%;flex:1;min-height:300px;padding:0 8px}
-.idx-modal-foot{padding:10px 18px;border-top:1px solid var(--border);font-size:11px;color:var(--text3);display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.idx-modal-chart{width:100%;flex:1;min-height:300px;padding:0 8px;overflow:hidden}
+.idx-modal-foot{flex:none;max-height:46vh;overflow-y:auto;padding:10px 18px;border-top:1px solid var(--border);font-size:11px;color:var(--text3);display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
 /* 前向验证信号弹窗: 状态徽章/文字解读/周期切换 */
 .idx-sig-badge{font-size:10px;font-weight:700;padding:2px 9px;border-radius:10px}
 .idx-sig-badge.dir-bull{color:#ff9ba7;background:rgba(255,91,110,.14)}
@@ -3144,7 +3144,9 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
 .road-title small{font-weight:400;font-size:8.5px;color:var(--text3)}
 .road-rows{display:flex;flex-direction:column;gap:5px}
 .road-row{display:flex;align-items:flex-start;gap:7px;font-size:9.5px;line-height:1.55;color:var(--text2)}
-.road-ic{flex:0 0 18px;text-align:center;font-size:12px;line-height:1.4}
+.road-ic{width:16px;height:16px;flex:0 0 16px;display:inline-block;vertical-align:-3px}
+.road-title .road-ic{width:14px;height:14px;flex:0 0 14px}
+.desk-sec .road-ic,.hd-chip .road-ic,.plan-row b .road-ic{width:12px;height:12px;flex:0 0 12px;vertical-align:-2px}
 .road-row b{display:block;font-size:9.5px;color:#e6f2ff;margin-bottom:1px}
 .road-row em{font-style:normal;font-family:var(--mono);font-weight:700;color:#7dd3fc}
 .road-kline-btn{display:block;width:100%;margin-top:9px;padding:7px 10px;border-radius:7px;border:1px solid rgba(56,189,248,.4);background:rgba(56,189,248,.12);color:#7dd3fc;font-size:10px;font-weight:700;cursor:pointer}
