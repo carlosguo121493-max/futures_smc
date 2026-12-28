@@ -3153,6 +3153,7 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
 .road-kline-btn:hover{background:rgba(56,189,248,.2)}
 #idxModalFoot .idx-foot-note{flex-basis:100%;line-height:1.6}
 #idxModalFoot .idx-period-switch{margin-left:auto}
+.idx-modal-chart a#tv-attr-logo{opacity:.32;left:auto;right:8px;bottom:4px;transform:scale(.85);transform-origin:right bottom}
 .sector-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:7px;margin:6px 0}
 .sector-tile{padding:8px 10px;border-radius:8px;background:rgba(11,18,32,.7);border:1px solid var(--border)}
 .sector-tile.up{border-color:rgba(255,91,110,.35)}.sector-tile.down{border-color:rgba(46,230,168,.32)}
