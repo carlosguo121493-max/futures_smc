@@ -285,3 +285,56 @@ def _compute(bars: List[Dict], options: Optional[Dict] = None) -> Dict:
         "measured_pct": round(measured_pct, 2),
         "note": note,
     }
+
+
+def analyze_efficiency(bars: List[Dict]) -> Dict:
+    """趋势效率 / 噪音度（考夫曼效率比 ER，10 日 / 20 日两档）。
+
+    ER = |区间净位移| / Σ|逐日变化|，0~1：
+      · 越高越「真走远了」（单边干脆），均线穿越/突破信号可信度高；
+      · 越低越「铃响半天还在原地」（来回磨蹭），穿越/突破信号易反复打脸。
+
+    与 options._efficiency 同口径，此处提炼为通用降噪解读指标：
+    不参与蓄势度打分、不产生新买卖信号，只解释「为什么某个信号没被采纳」。
+    """
+    closes = [float(b["close"]) for b in (bars or []) if b.get("close") is not None]
+
+    def _one(win: int) -> Dict:
+        seg = closes[-(win + 1):]
+        if len(seg) < win + 1:
+            return {"er": None, "noise": None, "net_pct": None, "path_pct": None, "tag": "数据不足"}
+        path = sum(abs(seg[i] - seg[i - 1]) for i in range(1, len(seg)))
+        if path <= 0:
+            return {"er": None, "noise": None, "net_pct": None, "path_pct": None, "tag": "数据不足"}
+        net = seg[-1] - seg[0]
+        er = round(abs(net) / path, 3)
+        noise = round((1 - er) * 100, 1)
+        tag = "单边干脆" if er >= 0.45 else "方向较顺" if er >= 0.28 else "来回磨蹭" if er >= 0.15 else "原地打转"
+        return {
+            "er": er,
+            "noise": noise,
+            "net_pct": round(net / seg[0] * 100, 2),
+            "path_pct": round(path / seg[0] * 100, 2),
+            "tag": tag,
+        }
+
+    e10, e20 = _one(10), _one(20)
+    available = e10["er"] is not None or e20["er"] is not None
+    main = e10 if e10["er"] is not None else e20
+    if not available:
+        note = "日线数据不足，无法计算趋势效率"
+    else:
+        pct = int(round(main["er"] * 100))
+        net = main["net_pct"]
+        dir_cn = "净涨" if net > 0 else "净跌" if net < 0 else "净平"
+        note = (f"近 {10 if e10['er'] is not None else 20} 日{dir_cn} {abs(net):.1f}%，"
+                f"却累计走了 {main['path_pct']:.1f}% 路程 → 趋势效率 {pct}%（噪音度 {main['noise']:.0f}%），"
+                + ("方向一致、穿越/突破信号较可信" if main["er"] >= 0.28
+                   else "来回磨蹭、铃响半天还在原地，穿越/突破信号易失真，宜等方向一致"))
+    return {
+        "available": available,
+        "d10": e10,
+        "d20": e20,
+        "note": note,
+        "method": "效率比 ER = |区间净位移| / Σ|逐日变化|；噪音度 = 1 − ER。数值越高越单边，越低越震荡；仅作信号降噪解读，不构成买卖建议。",
+    }

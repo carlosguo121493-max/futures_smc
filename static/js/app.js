@@ -369,6 +369,7 @@ async function runAnalysis() {
   btn.textContent = '分析中...';
   // 重算前清空总闸旧投票, 避免沿用上一批结论
   state.gateVotes = {};
+  state.efficiency = null;
   renderGate('分析中…');
   try {
     // 蓄势度与主动分析并行请求(基于日线, 不阻塞主流程)
@@ -1541,6 +1542,28 @@ function scheduleGateRender() {
   if (__gateRaf) return;
   __gateRaf = requestAnimationFrame(() => { __gateRaf = 0; renderGate(); });
 }
+// 趋势效率 / 噪音度（考夫曼效率比 ER = 净位移 ÷ 累计路程）：通用降噪解读，不新增买卖信号
+function efficiencyHtml(eff) {
+  if (!eff || !eff.available) return '';
+  const row = (label, d) => {
+    if (!d || d.er == null) return '';
+    const pct = Math.round(d.er * 100);
+    const col = d.er >= 0.45 ? '#38bdf8' : d.er >= 0.28 ? '#fbbf24' : '#94a3b8';
+    const net = d.net_pct > 0 ? '净涨' : d.net_pct < 0 ? '净跌' : '净平';
+    return `<div class="eff-row">
+      <span class="eff-lb">${label}</span>
+      <span class="eff-bar" title="效率比 ${pct}% · 噪音度 ${d.noise}%"><i style="width:${pct}%;background:${col}"></i></span>
+      <b style="color:${col}">${pct}%</b>
+      <em class="eff-tag">${_hesc(d.tag)}</em>
+      <small>${net} ${Math.abs(d.net_pct).toFixed(1)}% · 走 ${d.path_pct.toFixed(1)}%</small>
+    </div>`;
+  };
+  return `<div class="eff-box" title="${_hesc(eff.method || '')}">
+    <div class="eff-head">趋势效率 / 噪音度 <span>净位移 ÷ 累计路程 · 越满越单边，越空越磨蹭</span></div>
+    <div class="eff-rows">${row('10日', eff.d10)}${row('20日', eff.d20)}</div>
+    <div class="eff-note">${_hesc(eff.note || '')}</div>
+  </div>`;
+}
 function renderGate(pendingText) {
   const body = $('gateBody'), vd = $('gateVerdict'), sub = $('gateSub');
   if (!body) return;
@@ -1620,7 +1643,8 @@ function renderGate(pendingText) {
     <div class="gate-section-t">参与判决的模块及方向 <small>共 ${shown.length} 个 · 点击跳转至对应板块</small>${toggleBtn}</div>
     <div class="gate-mods">${modHtml || '<span class="gate-none">暂无给出明确方向的模块</span>'}</div>
     ${conflicts.length ? `<div class="gate-section-t">冲突项 <small>显式列出，不藏分歧 · 点名模块可点击跳转</small></div>
-      <div class="gate-conflicts">${conflicts.map(c => `<div class="gate-conflict ${c.warn ? 'warn' : 'ok'}">${c.txt}</div>`).join('')}</div>` : ''}`;
+      <div class="gate-conflicts">${conflicts.map(c => `<div class="gate-conflict ${c.warn ? 'warn' : 'ok'}">${c.txt}</div>`).join('')}</div>` : ''}
+    ${efficiencyHtml(state.efficiency)}`;
 }
 
 // 总闸模块 -> 页面板块(卡片)的定位锚点
@@ -6033,8 +6057,10 @@ function renderFundamentals(d) {
 function renderReadiness(d) {
   const body = $('readinessBody'), sub = $('readinessSub');
   if (!body) return;
+  state.efficiency = (d && d.efficiency) || null;
+  scheduleGateRender();
   if (!d || !d.available) {
-    body.innerHTML = `<div class="empty-hint">${(d && d.reason) || '暂无蓄势数据'}</div>`;
+    body.innerHTML = `<div class="empty-hint">${(d && d.reason) || '暂无蓄势数据'}</div>${efficiencyHtml(state.efficiency)}`;
     if (sub) sub.textContent = '';
     setChip('readinessChip', '', 'flat');
     return;
@@ -6093,7 +6119,8 @@ function renderReadiness(d) {
     </div>
     <div class="rd-meta">箱体 ${d.range_low} ~ ${d.range_high}（宽 ${d.range_width_pct}%）· POC ${d.poc} · ${d.peak_shape} · 试探 ${d.probe_count} 次(${d.probe_dir}) · 压缩 ${d.compress_days} 天 · 分位 ${d.width_pctile} · 量比 ${d.vol_ratio} · 持仓 ${d.hold_chg > 0 ? '+' : ''}${d.hold_chg}%</div>
     <div class="rd-note">${d.note}</div>
-    <div class="rd-hint">不预判方向：只标记条件概率升高的状态与触发/失效价。突破后用量度目标评估空间，反向破位立即放弃。点击「做多触发 / 做空触发」可看对应K线计划与文字说明；图层开关「蓄势区间/触发价」可在 K 线上显示。</div>`;
+    <div class="rd-hint">不预判方向：只标记条件概率升高的状态与触发/失效价。突破后用量度目标评估空间，反向破位立即放弃。点击「做多触发 / 做空触发」可看对应K线计划与文字说明；图层开关「蓄势区间/触发价」可在 K 线上显示。</div>
+    ${efficiencyHtml(d.efficiency)}`;
 
   state.currentReadiness = d;
   body.querySelectorAll('.rd-col-click').forEach(el => {

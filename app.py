@@ -203,6 +203,7 @@ def api_readiness(symbol: str, limit: int = 240, with_options: bool = True, refr
         return {"symbol": symbol, "readiness": {
             "available": False, "score": 0, "state": "none", "state_cn": "不适用",
             "reason": "大盘指数仅做日线趋势分析，不参与蓄势/期权评估", "sub": {}, "source_period": "daily",
+            "efficiency": {"available": False, "note": "大盘指数不参与趋势效率评估"},
             "options": {"available": False, "has_option": False, "reason": "指数无场内期权"}}}
     def build():
         bars = data.get_bars(symbol, "daily", max(240, limit))
@@ -215,6 +216,10 @@ def api_readiness(symbol: str, limit: int = 240, with_options: bool = True, refr
         rd = readiness.analyze_readiness(bars, options=opt)
         rd["source_period"] = "daily"
         rd["as_of"] = bars[-1]["time"][:10] if bars else ""
+        try:
+            rd["efficiency"] = readiness.analyze_efficiency(bars)
+        except Exception:
+            rd["efficiency"] = {"available": False, "note": "趋势效率暂不可用"}
         if opt and opt.get("available"):
             keep = ("iv_near", "iv_far", "near_series", "far_series", "slope", "hv20", "vrp",
                     "walls", "structure", "structure_read", "expiry", "days_to_expiry",
