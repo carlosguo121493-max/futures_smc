@@ -370,6 +370,7 @@ async function runAnalysis() {
   // 重算前清空总闸旧投票, 避免沿用上一批结论
   state.gateVotes = {};
   state.efficiency = null;
+  renderEffStrip(null);
   renderGate('分析中…');
   try {
     // 蓄势度与主动分析并行请求(基于日线, 不阻塞主流程)
@@ -1564,6 +1565,10 @@ function efficiencyHtml(eff) {
     <div class="eff-note">${_hesc(eff.note || '')}</div>
   </div>`;
 }
+function renderEffStrip(eff) {
+  const strip = $('effStrip');
+  if (strip) strip.innerHTML = efficiencyHtml(eff);
+}
 function renderGate(pendingText) {
   const body = $('gateBody'), vd = $('gateVerdict'), sub = $('gateSub');
   if (!body) return;
@@ -1643,8 +1648,7 @@ function renderGate(pendingText) {
     <div class="gate-section-t">参与判决的模块及方向 <small>共 ${shown.length} 个 · 点击跳转至对应板块</small>${toggleBtn}</div>
     <div class="gate-mods">${modHtml || '<span class="gate-none">暂无给出明确方向的模块</span>'}</div>
     ${conflicts.length ? `<div class="gate-section-t">冲突项 <small>显式列出，不藏分歧 · 点名模块可点击跳转</small></div>
-      <div class="gate-conflicts">${conflicts.map(c => `<div class="gate-conflict ${c.warn ? 'warn' : 'ok'}">${c.txt}</div>`).join('')}</div>` : ''}
-    ${efficiencyHtml(state.efficiency)}`;
+      <div class="gate-conflicts">${conflicts.map(c => `<div class="gate-conflict ${c.warn ? 'warn' : 'ok'}">${c.txt}</div>`).join('')}</div>` : ''}`;
 }
 
 // 总闸模块 -> 页面板块(卡片)的定位锚点
@@ -6058,6 +6062,7 @@ function renderReadiness(d) {
   const body = $('readinessBody'), sub = $('readinessSub');
   if (!body) return;
   state.efficiency = (d && d.efficiency) || null;
+  renderEffStrip(state.efficiency);
   scheduleGateRender();
   if (!d || !d.available) {
     body.innerHTML = `<div class="empty-hint">${(d && d.reason) || '暂无蓄势数据'}</div>${efficiencyHtml(state.efficiency)}`;

@@ -3060,6 +3060,7 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
 .gate-conflict.warn{color:#fde68a;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.22)}
 .gate-conflict.ok{color:#8ff0cf;background:rgba(46,230,168,.06);border:1px solid rgba(46,230,168,.18)}
 .eff-box{margin-top:10px;padding:8px 10px;border-radius:8px;background:rgba(56,189,248,.04);border:1px solid rgba(56,189,248,.16)}
+.eff-strip .eff-box{margin-top:0;border-radius:0;border-left:0;border-right:0;border-bottom:0;background:rgba(56,189,248,.035);padding:7px 14px 8px}
 .eff-head{font-size:10px;font-weight:700;color:#dbeafe;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px}
 .eff-head span{font-weight:400;font-size:8.5px;color:var(--text3)}
 .eff-rows{display:flex;flex-direction:column;gap:5px}
