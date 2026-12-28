@@ -9023,20 +9023,74 @@ async function loadTape() {
     renderTape(d);
   } catch (e) { body.innerHTML = `<div class="temp-empty">盘口拆解暂不可用</div>`; }
 }
+// 盘口「路况比喻」白话解读: 把价值区/筹码/止损带翻译成高速路况, 返回逐条 HTML
+function tapeRoadRows(d) {
+  const va = d.value_area || {}, ch = d.chips || {}, pr = d.pressure || {}, st = d.stops || {};
+  const price = Number(d.price) || 0;
+  const pos = price > va.vah ? '已开出拥堵段，上方车少、偏顺'
+    : price < va.val ? '掉出拥堵段下方，偏弱'
+    : (price >= va.poc ? '在主干道内偏上，多空成本交织，别急着选边'
+      : '在主干道内偏下，多空成本交织，别急着选边');
+  const pressure = pr.buy_pct >= 58 ? '买车明显更急，往前冲的力道足'
+    : pr.sell_pct >= 58 ? '卖车明显更急，往回倒的压力大'
+    : '两边都不急，属于拉锯状态';
+  return [
+    { ic: '🛣️', t: '主干道', h: `<em>${va.val}</em> ~ <em>${va.vah}</em> 是近 60 根里 70% 车（成交）跑过的路段；最堵点 <em>POC ${va.poc}</em>` },
+    { ic: '📍', t: '当前车在哪', h: `现价 <em>${d.price}</em>：${pos}` },
+    { ic: '⛽', t: '前后车况', h: `下方获利车 <em>${Math.round(ch.profit_pct || 0)}%</em>（随时可能兑现下车），上方套牢车 <em>${Math.round(ch.trap_pct || 0)}%</em>（回本就想走，形成压力）` },
+    { ic: '🏎️', t: '谁在踩油门', h: `主动买 <em>${Math.round(pr.buy_pct || 0)}%</em> / 主动卖 <em>${Math.round(pr.sell_pct || 0)}%</em>：${pressure}` },
+    { ic: '🚧', t: '两端堵点', h: `上方空头止损 <em>${st.up}</em>（关口 ${st.round_up}）、下方多头止损 <em>${st.down}</em>（关口 ${st.round_dn}）→ 冲破任一端容易触发扎堆通行（挤压）` },
+  ];
+}
+function tapeRoadHtml(d) {
+  return `<div class="road-box"><div class="road-title">🚗 路况白话 <small>把盘口想成一条高速：堵在哪、谁在赶路、哪儿容易追尾</small></div>` +
+    `<div class="road-rows">${tapeRoadRows(d).map(r =>
+      `<div class="road-row"><span class="road-ic">${r.ic}</span><div><b>${r.t}</b>${r.h}</div></div>`).join('')}</div></div>`;
+}
+// 盘口「路况示意」小图: 按成交量分布画车道和小车, 标注 VAL/POC/现价/VAH/止损带
+function tapeRoadMapSvg(d) {
+  const prof = (d.profile || []).filter((_, i) => i % 2 === 0);
+  if (!prof.length) return '';
+  const va = d.value_area || {}, st = d.stops || {};
+  const maxv = Math.max(1, ...prof.map(x => x.vol));
+  const lo = prof[0].price, hi = prof[prof.length - 1].price;
+  const xOf = p => Math.max(0, Math.min(100, (Number(p) - lo) / Math.max(1e-9, hi - lo) * 100));
+  const W = 320, H = 96, pad = 12, plotW = W - pad * 2;
+  const bars = prof.map((x, i) => {
+    const bw = plotW / prof.length;
+    const h = x.vol / maxv * 34;
+    const px = pad + i * bw;
+    const above = x.price >= d.price;
+    return `<rect x="${px.toFixed(1)}" y="${(50 - h).toFixed(1)}" width="${Math.max(2, bw - 1).toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${above ? 'rgba(255,91,110,.62)' : 'rgba(46,230,168,.55)'}"/>`;
+  }).join('');
+  const mark = (p, color, label, dy) => {
+    const x = pad + xOf(p) / 100 * plotW;
+    return `<line x1="${x.toFixed(1)}" y1="12" x2="${x.toFixed(1)}" y2="66" stroke="${color}" stroke-width="1" stroke-dasharray="2 2"/>` +
+      `<text x="${Math.max(22, Math.min(W - 22, x)).toFixed(1)}" y="${dy}" fill="${color}" font-size="7.5" text-anchor="middle" font-family="sans-serif">${label}</text>`;
+  };
+  return `<svg class="road-map" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="盘口路况示意图">` +
+    `<rect x="${pad}" y="50" width="${plotW}" height="14" rx="3" fill="rgba(148,163,184,.12)" stroke="rgba(148,163,184,.25)"/>` +
+    `<line x1="${pad}" y1="57" x2="${W - pad}" y2="57" stroke="rgba(226,232,240,.35)" stroke-width="1" stroke-dasharray="6 6"/>` +
+    bars +
+    `<text x="${pad + 2}" y="63" fill="#8ff0cf" font-size="7" font-family="sans-serif">🚗 获利区</text>` +
+    `<text x="${W - pad - 2}" y="63" fill="#ffb3be" font-size="7" text-anchor="end" font-family="sans-serif">🚧 套牢区</text>` +
+    mark(st.down, '#3fb950', '下堵点', 10) +
+    mark(va.val, '#a78bfa', 'VAL', 76) +
+    mark(va.poc, '#c4b5fd', 'POC', 88) +
+    mark(d.price, '#58a6ff', '现价', 22) +
+    mark(va.vah, '#a78bfa', 'VAH', 76) +
+    mark(st.up, '#f85149', '上堵点', 10) +
+    `</svg>`;
+}
+
 function renderTape(d) {
   const body = $('tapeBody'), chip = $('tapeChip'), btn = $('tapeChartBtn');
   if (!body) return;
   if (!d.available) { body.innerHTML = `<div class="empty-hint">${escHtml(d.reason || '暂不可用')}</div>`; if (chip) chip.textContent=''; if (btn) btn.hidden=true; return; }
   if (btn) btn.hidden = false;
   const va = d.value_area, ch = d.chips, pr = d.pressure, st = d.stops;
-  if (chip) { chip.textContent = `价值区 ${va.val}–${va.vah}`; chip.className = 'hd-chip info'; }
+  if (chip) { chip.textContent = '🛣️ 价值区'; chip.className = 'hd-chip info'; }
   const bar = (label, pct, cls) => `<div class="tape-row"><span>${label}</span><div class="tape-bar"><i class="${cls}" style="width:${Math.min(100, pct)}%"></i></div><b>${pct.toFixed(1)}%</b></div>`;
-  const prof = (d.profile || []).filter((_, i) => i % 2 === 0);
-  const maxv = Math.max(1, ...prof.map(x => x.vol));
-  const profSvg = prof.length ? `<svg class="tape-profile" viewBox="0 0 ${prof.length * 8} 54" preserveAspectRatio="none">${prof.map((x, i) => {
-    const h = x.vol / maxv * 46, up = x.price >= d.price;
-    return `<rect x="${i * 8}" y="${50 - h}" width="7" height="${h}" fill="${up ? 'rgba(255,91,110,.55)' : 'rgba(46,230,168,.5)'}"/>`;
-  }).join('')}</svg>` : '';
   let wallsHtml = '';
   if (d.walls && d.walls.available) {
     const ws = d.walls.raw || [];
@@ -9046,19 +9100,20 @@ function renderTape(d) {
     <div class="desk-kpis">
       <div class="desk-kpi"><span>现价</span><b>${d.price}</b></div>
       <div class="desk-kpi"><span>POC 密集价</span><b>${va.poc}</b></div>
-      <div class="desk-kpi"><span>价值区</span><b>${va.val}–${va.vah}</b></div>
+      <div class="desk-kpi wide"><span>价值区（70% 成交）</span><b>${va.val}<br>~ ${va.vah}</b></div>
       <div class="desk-kpi"><span>上方空头止损带</span><b class="up">${st.up}</b></div>
       <div class="desk-kpi"><span>下方多头止损带</span><b class="down">${st.down}</b></div>
     </div>
-    ${profSvg ? `<div class="desk-sec">近60根成交量分布 <small>红=现价上方套牢 · 绿=下方获利</small></div>${profSvg}` : ''}
-    <div class="desk-sec">筹码与主动买卖</div>
-    ${bar('获利盘（现价下方）', ch.profit_pct, 'up')}
-    ${bar('套牢盘（现价上方）', ch.trap_pct, 'down')}
+    ${tapeRoadMapSvg(d) ? `<div class="desk-sec">🛣️ 路况示意 <small>柱子越高=那个价位换手越多 · 绿=现价下方 · 红=现价上方</small></div>${tapeRoadMapSvg(d)}` : ''}
+    ${tapeRoadHtml(d)}
+    <div class="desk-sec">📊 数字明细</div>
+    ${bar('获利盘（现价下方）', ch.profit_pct, 'down')}
+    ${bar('套牢盘（现价上方）', ch.trap_pct, 'up')}
     ${bar('主动买压', pr.buy_pct, 'up')}
     ${bar('主动卖压', pr.sell_pct, 'down')}
     ${wallsHtml}
     ${absorptionHtml(d.absorption)}
-    <div class="desk-note tape-note-click" id="tapeNoteClick" title="点击在K线图上用价位线直观查看">${(d.lines || []).map(escHtml).join('<br>')}<br><span style="color:#7dd3fc">📈 点击此处或右上角「划线看K线」，在K线图上直观查看价值区与止损带</span></div>
+    <button class="road-kline-btn" id="tapeNoteClick">📈 在 K 线图上直观看价位线 →</button>
     <div class="desk-foot">${escHtml(d.disclaimer)}</div>`;
   const noteEl = $('tapeNoteClick');
   if (noteEl) noteEl.addEventListener('click', () => openTapeKline(d));
@@ -9156,11 +9211,11 @@ async function openTapeKline(d) {
     const periods = [...new Set([period, 'daily', '60', '5'])].slice(0, 4);
     const pName = x => x === 'daily' ? '日K' : `${x}分钟`;
     const periodSwitch = periods.map(x => `<button class="idx-period-btn ${x === p ? 'on' : ''}" data-p="${x}">${pName(x)}</button>`).join('');
-    const explain = `<div class="plan-explain"><div class="plan-explain-title">价位线解读 <span style="font-weight:400;color:var(--text3)">· 基于 K 线与期权持仓估算，非真实五档/逐笔挂单</span></div>` +
-      (d.lines || []).map(t => `<div class="plan-row">${escHtml(t)}</div>`).join('') +
+    const explain = `<div class="plan-explain"><div class="plan-explain-title">🚗 路况白话 <span style="font-weight:400;color:var(--text3)">· 基于 K 线与期权持仓估算，非真实五档/逐笔挂单</span></div>` +
+      tapeRoadRows(d).map(r => `<div class="plan-row"><b>${r.ic} ${r.t}</b>${r.h}</div>`).join('') +
       `<div class="plan-hint">${escHtml(d.disclaimer || '')}</div></div>`;
     $('idxModalFoot').innerHTML =
-      `<span class="idx-foot-note">${pTagNow} · 紫虚线=价值区 · 紫点线=POC · 蓝线=现价 · 红/绿线=止损带 · 橙虚线=整数关口 · 拖动/滚轮查看</span>` +
+      `<span class="idx-foot-note">${pTagNow} · 紫虚线=价值区 · 紫点线=POC · 蓝线=现价 · 红/绿线=止损带 · 橙虚线=整数关口</span>` +
       `<span class="idx-period-switch">${periodSwitch}</span>` + explain;
     $('idxModalFoot').querySelectorAll('.idx-period-btn').forEach(b => {
       b.addEventListener('click', () => {
