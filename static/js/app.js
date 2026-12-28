@@ -9631,6 +9631,31 @@ function _syncVarietiesOnce() {
   _watchSyncNative();
 }
 
+// 悬浮辅助极简入口(状态 + 一键跳无障碍设置)
+function refreshAssistStatus() {
+  const st = $('assistStatus');
+  if (!st) return;
+  if (!window.AndroidPlan || typeof window.AndroidPlan.getAssistEnabled !== 'function') {
+    st.textContent = '网页版需安装 App 使用';
+    st.className = 'assist-state';
+    return;
+  }
+  let on = false;
+  try { on = !!window.AndroidPlan.getAssistEnabled(); } catch (e) {}
+  st.textContent = on ? '✓ 已开启' : '未开启';
+  st.className = 'assist-state ' + (on ? 'assist-on' : 'assist-off');
+}
+if ($('assistOpenBtn')) $('assistOpenBtn').addEventListener('click', () => {
+  if (window.AndroidPlan && typeof window.AndroidPlan.openAssistSettings === 'function') {
+    window.AndroidPlan.openAssistSettings();
+    toast('请在系统无障碍里开启「期货复盘 · 同花顺悬浮辅助」');
+    setTimeout(refreshAssistStatus, 800);
+  } else {
+    toast('请在手机上安装/打开期货复盘 App 后使用悬浮辅助', 'error');
+  }
+});
+
 // 初始化
 renderWatchlistPanel();
 _watchSyncNative();
+refreshAssistStatus();

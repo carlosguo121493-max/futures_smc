@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>期货 SMC + 缠论分析与复盘系统</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/style.css?v=20261228b">
+<link rel="stylesheet" href="/static/css/style.css?v=20261228c">
 </head>
 <body>
 <div class="scanline"></div>
@@ -45,6 +45,10 @@
         <div class="watch-head"><span>⭐ 自选 <small id="watchCount">0</small></span>
           <button id="watchAddCur" title="把当前品种加入自选">+ 当前品种</button></div>
         <div class="watch-chips" id="watchChips"><span class="watch-empty">点「+ 当前品种」添加，悬浮辅助同步可见</span></div>
+        <div class="assist-bar" id="assistBar">
+          <span class="assist-state" id="assistStatus">检测中…</span>
+          <button id="assistOpenBtn" class="assist-btn" title="开启或关闭同花顺悬浮辅助（无障碍）">📱 悬浮辅助设置</button>
+        </div>
       </div>
       <!-- 搜索下拉候选: 默认隐藏, 点击搜索框后弹出 -->
       <div id="varietyList" class="variety-list search-dropdown">
@@ -715,7 +719,7 @@
 </div>
 
 <script src="/static/js/lightweight-charts.min.js"></script>
-<script src="/static/js/app.js?v=20261228b"></script>
+<script src="/static/js/app.js?v=20261228c"></script>
 <script>
 // App 环境标记: 启用底部导航 + 精简顶栏
 (function () {

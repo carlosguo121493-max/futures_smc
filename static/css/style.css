@@ -3349,3 +3349,10 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
 .watch-chip:hover{border-color:rgba(56,189,248,.45);background:rgba(56,189,248,.14)}
 .watch-chip i{font-style:normal;font-size:9px;color:var(--text3)}
 .watch-chip i:hover{color:#f85149}
+.assist-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px;padding-top:7px;border-top:1px dashed rgba(56,189,248,.18)}
+.assist-state{font-size:9px;color:var(--text3);white-space:nowrap}
+.assist-state.assist-on{color:#8ff0cf}
+.assist-state.assist-off{color:#fbbf24}
+.assist-btn{font-size:9px;padding:3px 8px;border-radius:5px;border:1px solid rgba(56,189,248,.4);background:rgba(56,189,248,.12);color:#7dd3fc;cursor:pointer;white-space:nowrap}
+.assist-btn:hover{background:rgba(56,189,248,.24)}
+.assist-btn:active{transform:scale(.97)}
