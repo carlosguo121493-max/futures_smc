@@ -8952,7 +8952,7 @@ function renderDecision(d) {
       <div class="desk-verdict-main">${escHtml(a.action_cn)}</div>
       <div class="desk-verdict-sub">${escHtml(a.reason)}</div>
     </div>
-    ${a.alt ? `<div class="desk-flag">备选方案（与总闸相反，暂不执行）：${escHtml(a.alt.action_cn)} · 体检 ${a.alt.score} 分 · 盈亏比 ${a.alt.rr}；下方价位仅供总闸转向后参考</div>` : ''}
+    ${a.alt ? `<div class="desk-flag">备选方案（与总闸不一致，暂不执行）：${escHtml(a.alt.action_cn)} · 体检 ${a.alt.score} 分 · 盈亏比 ${a.alt.rr}；下方价位仅供总闸转向后参考</div>` : ''}
     <div class="desk-kpis">
       ${kpi(a.alt ? '备选入场' : '入场触发', a.entry)}${kpi(a.alt ? '备选证伪' : '证伪价', a.stop, 'down')}${kpi(a.alt ? '备选目标' : '第一目标', a.target, 'up')}${kpi('盈亏比', a.rr)}
     </div>
