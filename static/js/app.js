@@ -9059,39 +9059,100 @@ function tapeRoadHtml(d) {
     `<div class="road-rows">${tapeRoadRows(d).map(r =>
       `<div class="road-row">${roadIcon(r.ic)}<div><b>${r.t}</b>${r.h}</div></div>`).join('')}</div></div>`;
 }
-// 盘口「路况示意」小图: 按成交量分布画车道和小车, 标注 VAL/POC/现价/VAH/止损带
+// 路况示意图内的小车/路障徽标: 以 (cx,cy) 为中心绘制, 返回 SVG 组
+function roadGlyph(kind, cx, cy, size, color) {
+  const s = size / 16;
+  const body = kind === 'barrier'
+    ? `<rect x="2" y="5.4" width="12" height="5" rx="1" fill="${color}33" stroke="${color}" stroke-width="1.2"/>` +
+      `<path d="M4.4 5.4l2.1 5M8.1 5.4l2.1 5M11.8 5.4l1.6 3.8" stroke="${color}" stroke-width="1.05"/>` +
+      `<path d="M5.2 10.4v2.6M10.8 10.4v2.6" stroke="${color}" stroke-width="1.2" stroke-linecap="round"/>`
+    : `<path d="M2.4 10.4l.9-2.9A1.5 1.5 0 0 1 4.8 6.5h6.2a1.5 1.5 0 0 1 1.4 1l1 2.9" fill="${color}33" stroke="${color}" stroke-width="1.2"/>` +
+      `<rect x="2.2" y="10" width="11.6" height="3" rx="1" fill="${color}33" stroke="${color}" stroke-width="1.2"/>` +
+      `<path d="M5.2 7.2h5.2l.9 2.3H4.3z" fill="${color}" opacity=".55"/>` +
+      `<circle cx="5" cy="13.1" r="1.15" fill="${color}"/><circle cx="11" cy="13.1" r="1.15" fill="${color}"/>`;
+  return `<g transform="translate(${(cx - size / 2).toFixed(1)} ${(cy - size / 2).toFixed(1)}) scale(${s.toFixed(3)})">` +
+    `<rect x=".2" y=".2" width="15.6" height="15.6" rx="4.2" fill="#0b1322" stroke="${color}" stroke-width=".9"/>` + body + `</g>`;
+}
+// 盘口「路况示意」小图: 按成交量分布画路面/小车/路障, 并把价位数字直接标在图上
 function tapeRoadMapSvg(d) {
   const prof = (d.profile || []).filter((_, i) => i % 2 === 0);
   if (!prof.length) return '';
   const va = d.value_area || {}, st = d.stops || {};
+  const price = Number(d.price) || 0;
   const maxv = Math.max(1, ...prof.map(x => x.vol));
-  const lo = prof[0].price, hi = prof[prof.length - 1].price;
-  const xOf = p => Math.max(0, Math.min(100, (Number(p) - lo) / Math.max(1e-9, hi - lo) * 100));
-  const W = 320, H = 96, pad = 12, plotW = W - pad * 2;
-  const bars = prof.map((x, i) => {
-    const bw = plotW / prof.length;
-    const h = x.vol / maxv * 34;
-    const px = pad + i * bw;
-    const above = x.price >= d.price;
-    return `<rect x="${px.toFixed(1)}" y="${(50 - h).toFixed(1)}" width="${Math.max(2, bw - 1).toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${above ? 'rgba(255,91,110,.62)' : 'rgba(46,230,168,.55)'}"/>`;
-  }).join('');
-  const mark = (p, color, label, dy) => {
-    const x = pad + xOf(p) / 100 * plotW;
-    return `<line x1="${x.toFixed(1)}" y1="12" x2="${x.toFixed(1)}" y2="66" stroke="${color}" stroke-width="1" stroke-dasharray="2 2"/>` +
-      `<text x="${Math.max(22, Math.min(W - 22, x)).toFixed(1)}" y="${dy}" fill="${color}" font-size="7.5" text-anchor="middle" font-family="sans-serif">${label}</text>`;
+  const W = 360, H = 206, padX = 16, plotW = W - padX * 2;
+  const pLo = prof[0].price, pHi = prof[prof.length - 1].price;
+  const cand = [pLo, pHi, price, Number(st.down), Number(st.up)].filter(v => isFinite(v) && v > 0);
+  let dMin = Math.min(...cand), dMax = Math.max(...cand);
+  const ext = (dMax - dMin) * 0.04 || 1;
+  dMin -= ext; dMax += ext;
+  const xOf = p => {
+    const v = Number(p), r = (dMax - dMin) || 1;
+    return padX + Math.max(0, Math.min(1, (v - dMin) / r)) * plotW;
   };
-  return `<svg class="road-map" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="盘口路况示意图">` +
-    `<rect x="${pad}" y="50" width="${plotW}" height="14" rx="3" fill="rgba(148,163,184,.12)" stroke="rgba(148,163,184,.25)"/>` +
-    `<line x1="${pad}" y1="57" x2="${W - pad}" y2="57" stroke="rgba(226,232,240,.35)" stroke-width="1" stroke-dasharray="6 6"/>` +
+  const px = v => {
+    const n = Number(v);
+    if (!isFinite(n)) return '—';
+    return Math.abs(n) >= 100 ? String(Math.round(n)) : String(Math.round(n * 100) / 100);
+  };
+  const step = prof.length > 1 ? (pHi - pLo) / (prof.length - 1) : 1;
+  const barW = Math.max(2.2, plotW * (step / (dMax - dMin)) * 0.84);
+  const baseY = 112, maxH = 62;
+  const bars = prof.map(x => {
+    const h = Math.max(2, x.vol / maxv * maxH);
+    const cx = xOf(x.price);
+    const above = x.price >= price;
+    return `<rect x="${(cx - barW / 2).toFixed(1)}" y="${(baseY - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${above ? 'rgba(248,81,73,.58)' : 'rgba(46,230,168,.52)'}"/>`;
+  }).join('');
+  // 各价位竖直参考线(柱状区) + 路面上图标
+  const guide = (p, color) => `<line x1="${xOf(p).toFixed(1)}" y1="26" x2="${xOf(p).toFixed(1)}" y2="112" stroke="${color}" stroke-width=".9" stroke-dasharray="3 3" opacity=".5"/>`;
+  const laneY = 138;
+  const stopsUpX = xOf(st.up), stopsDnX = xOf(st.down), priceX = xOf(price);
+  // 价位标签(药丸): 自动分两行避让, 带虚线引线指向图标
+  const textW = (s, fs) => { let w = 0; for (const ch of String(s)) w += /[\u4e00-\u9fff]/.test(ch) ? fs : fs * 0.6; return w; };
+  const labelRow = (list, rows, fs, conn) => {
+    const used = rows.map(() => []);
+    let out = '';
+    list.slice().sort((a, b) => a.x - b.x).forEach(it => {
+      const w = textW(it.text, fs) + 14, h = 17;
+      const cx = Math.max(padX + w / 2, Math.min(W - padX - w / 2, it.x));
+      let row = 0;
+      for (; row < rows.length; row++) {
+        if (!used[row].some(([a, b]) => cx - w / 2 < b && cx + w / 2 > a)) break;
+      }
+      if (row >= rows.length) row = rows.length - 1;
+      used[row].push([cx - w / 2, cx + w / 2]);
+      const top = rows[row];
+      if (conn) out += `<line x1="${cx.toFixed(1)}" y1="${top + h}" x2="${it.x.toFixed(1)}" y2="${it.iconY}" stroke="${it.color}" stroke-width=".8" stroke-dasharray="1.5 2" opacity=".6"/>`;
+      out += `<rect x="${(cx - w / 2).toFixed(1)}" y="${top}" width="${w.toFixed(1)}" height="${h}" rx="8.5" fill="rgba(7,12,22,.94)" stroke="${it.color}" stroke-width=".8"/>` +
+        `<text x="${cx.toFixed(1)}" y="${top + 11.8}" text-anchor="middle" font-size="${fs}" font-family="sans-serif" font-weight="600" fill="${it.color}">${it.text}</text>`;
+    });
+    return out;
+  };
+  const topLabels = labelRow([
+    { x: stopsUpX, text: `上堵点 ${px(st.up)}`, color: '#ff7b72', iconY: 127 },
+    { x: priceX, text: `现价 ${px(price)}`, color: '#7cc4ff', iconY: 127 },
+    { x: stopsDnX, text: `下堵点 ${px(st.down)}`, color: '#56d364', iconY: 127 },
+  ], [88, 68], 9, true);
+  const botList = [
+    { x: xOf(va.val), text: `VAL ${px(va.val)}`, color: '#a78bfa', iconY: 160 },
+    { x: xOf(va.poc), text: `POC ${px(va.poc)}`, color: '#c4b5fd', iconY: 160 },
+    { x: xOf(va.vah), text: `VAH ${px(va.vah)}`, color: '#a78bfa', iconY: 160 },
+  ];
+  const botLabels = labelRow(botList, [168, 184], 9, true);
+  return `<svg class="road-map" viewBox="0 22 ${W} 184" role="img" aria-label="盘口路况示意图">` +
+    `<rect x="${padX}" y="116" width="${plotW}" height="44" rx="6" fill="rgba(148,163,184,.10)" stroke="rgba(148,163,184,.28)"/>` +
+    `<line x1="${padX}" y1="${laneY}" x2="${W - padX}" y2="${laneY}" stroke="rgba(226,232,240,.28)" stroke-width="1" stroke-dasharray="7 7"/>` +
+    `<text x="${padX + 4}" y="125" fill="#7ee6c0" font-size="6.8" opacity=".75" font-family="sans-serif">获利区</text>` +
+    `<text x="${W - padX - 4}" y="125" fill="#ffb3be" font-size="6.8" opacity=".75" text-anchor="end" font-family="sans-serif">套牢区</text>` +
     bars +
-    `<text x="${pad + 2}" y="63" fill="#8ff0cf" font-size="7" font-family="sans-serif">获利区</text>` +
-    `<text x="${W - pad - 2}" y="63" fill="#ffb3be" font-size="7" text-anchor="end" font-family="sans-serif">套牢区</text>` +
-    mark(st.down, '#3fb950', '下堵点', 10) +
-    mark(va.val, '#a78bfa', 'VAL', 76) +
-    mark(va.poc, '#c4b5fd', 'POC', 88) +
-    mark(d.price, '#58a6ff', '现价', 22) +
-    mark(va.vah, '#a78bfa', 'VAH', 76) +
-    mark(st.up, '#f85149', '上堵点', 10) +
+    guide(va.val, '#a78bfa') + guide(va.poc, '#c4b5fd') + guide(va.vah, '#a78bfa') +
+    guide(st.down, '#3fb950') + guide(st.up, '#f85149') + guide(price, '#58a6ff') +
+    // 路面上的三枚图标: 下堵点路障 / 现价小车 / 上堵点路障
+    roadGlyph('barrier', stopsDnX, laneY, 23, '#3fb950') +
+    roadGlyph('barrier', stopsUpX, laneY, 23, '#f85149') +
+    roadGlyph('car', priceX, laneY, 24, '#58a6ff') +
+    topLabels + botLabels +
     `</svg>`;
 }
 
@@ -9116,7 +9177,7 @@ function renderTape(d) {
       <div class="desk-kpi"><span>上方空头止损带</span><b class="up">${st.up}</b></div>
       <div class="desk-kpi"><span>下方多头止损带</span><b class="down">${st.down}</b></div>
     </div>
-    ${tapeRoadMapSvg(d) ? `<div class="desk-sec">${roadIcon('road')} 路况示意 <small>柱子越高=那个价位换手越多 · 绿=现价下方 · 红=现价上方</small></div>${tapeRoadMapSvg(d)}` : ''}
+    ${tapeRoadMapSvg(d) ? `<div class="desk-sec">${roadIcon('road')} 路况示意 <small>小车=现价 · 路障=止损堵点 · 柱子越高=那个价位换手越多 · 绿=现价下方 · 红=现价上方</small></div>${tapeRoadMapSvg(d)}` : ''}
     ${tapeRoadHtml(d)}
     <div class="desk-sec">数字明细</div>
     ${bar('获利盘（现价下方）', ch.profit_pct, 'down')}
