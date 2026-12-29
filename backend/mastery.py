@@ -343,11 +343,13 @@ def decision(symbol: str, name: str = "", period: str = "daily", limit: int = 24
                 "entry": round(entry_p, 2), "stop": round(stop_p, 2),
                 "target": round(target_p, 2), "rr": rr,
             }
-            conflict = (f"拍板{alt['direction_cn']}与总闸（{gate_bias}，{ups}多/{downs}空）相反 → "
+            gate_clash = ("总闸观望（多空对撞）" if (ups and downs)
+                          else f"总闸{gate_bias}（{ups}多/{downs}空）")
+            conflict = (f"拍板{alt['direction_cn']}与{gate_clash}不一致 → "
                         "按「总闸=唯一结论」已降级为观望，仅保留该方向作备选")
             action, action_cn = "wait", "观望 · 与总闸方向冲突"
             direction_cn = "观望"
-            no_do.append(f"总闸{gate_bias}时不做反向{alt['direction_cn']}，等总闸转向或回到同向再考虑")
+            no_do.append(f"{gate_clash}时不做{alt['direction_cn']}，等总闸转向或回到同向再考虑")
     return {
         "available": True, "symbol": symbol, "name": name, "price": last, "atr": round(atr, 2),
         "decision": {
@@ -358,7 +360,7 @@ def decision(symbol: str, name: str = "", period: str = "daily", limit: int = 24
             "alt": alt,
             "no_do": no_do,
             "reason": (f"入场体检{alt['direction_cn']} {alt['score']} 分（{alt['quality_cn']}），盈亏比 {alt['rr']}；"
-                       f"但与总闸{gate_bias}（{ups}多/{downs}空）相反，按纪律降级为观望，仅保留为备选" if alt else
+                       f"但{gate_clash if alt else ''}，按纪律降级为观望，仅保留为备选" if alt else
                        (f"入场体检 {good[0][1].get('score')} 分（{good[0][1].get('verdict_cn')}），"
                         f"盈亏比 {rr}，{action_cn}" if len(good) == 1 else
                         "入场质量或盈亏比未同时达标，按纪律不站队，等结构/位置更清晰")),
