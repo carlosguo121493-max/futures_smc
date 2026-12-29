@@ -7690,6 +7690,44 @@ function itdSparkline(segments) {
   return `<svg class="itd-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${paths}</svg>`;
 }
 
+// 分时均价（白线=价格 / 黄线=当日成交量加权均价）+ 尾盘缩量拉抬提示
+function vwapHtml(v) {
+  if (!v || !v.available) return '';
+  const cls = v.level === 'suspicious' ? 'vwap-suspicious' : v.level === 'thin' ? 'vwap-thin' : 'vwap-normal';
+  const W = 340, H = 82, padX = 10;
+  const lo = Number(v.low), hi = Number(v.high), vw = Number(v.vwap), last = Number(v.last), ts = Number(v.tail_start);
+  const span = Math.max(1e-9, hi - lo);
+  const yOf = p => 19 + Math.max(0, Math.min(1, (hi - p) / span)) * 38;
+  const yw = yOf(vw), yl = yOf(last), yt = yOf(ts);
+  const up = Number(v.vs_vwap_pct) >= 0;
+  const col = up ? '#ff7b72' : '#34d399';
+  const close = Math.abs(yl - yw) < 13;
+  const ywLab = yw > 50 ? yw - 5 : yw + 11;
+  const ylLab = yl < 26 ? yl + 12 : (close ? yl + 12 : yl - 5);
+  const svg = `<svg class="vwap-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="分时白线黄线示意">
+    <rect x="${padX}" y="10" width="${W - padX * 2}" height="50" rx="4" fill="rgba(11,18,32,.55)" stroke="rgba(148,163,184,.16)"/>
+    <text x="${padX + 4}" y="9" fill="#8b9bb4" font-size="7" font-family="sans-serif">高 ${hi}</text>
+    <text x="${W - padX - 4}" y="9" text-anchor="end" fill="#8b9bb4" font-size="7" font-family="sans-serif">低 ${lo}</text>
+    <line x1="${padX}" y1="${yw.toFixed(1)}" x2="${W - padX}" y2="${yw.toFixed(1)}" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="4 3"/>
+    <text x="${padX + 4}" y="${ywLab.toFixed(1)}" fill="#fbbf24" font-size="9" font-weight="600" font-family="sans-serif">黄线·均价 ${vw}</text>
+    <circle cx="${(W / 2).toFixed(1)}" cy="${yt.toFixed(1)}" r="2.8" fill="#94a3b8"/>
+    <line x1="${(W / 2).toFixed(1)}" y1="${yt.toFixed(1)}" x2="${(W / 2).toFixed(1)}" y2="${yl.toFixed(1)}" stroke="${col}" stroke-width="1.4" stroke-dasharray="2 2"/>
+    <line x1="${padX}" y1="${yl.toFixed(1)}" x2="${W - padX}" y2="${yl.toFixed(1)}" stroke="#7cc4ff" stroke-width="1.4"/>
+    <text x="${W - padX - 4}" y="${ylLab.toFixed(1)}" text-anchor="end" fill="${col}" font-size="9" font-weight="700" font-family="sans-serif">白线·现价 ${last} (${up ? '+' : ''}${v.vs_vwap_pct}%)</text>
+    <text x="${padX + 4}" y="75" fill="#8b9bb4" font-size="7.5" font-family="sans-serif">灰点=尾盘起点 · 虚线=尾盘拉升</text>
+  </svg>`;
+  return `<div class="eff-box vwap-box ${cls}" title="${_hesc(v.note || '')}">
+    <div class="eff-head">分时均价 · 白线 / 黄线 <span>当日成交量加权均价 · 估算代理 · 不参与打分</span></div>
+    ${svg}
+    <div class="vwap-kpi">
+      <span>均价上方时间 <b>${v.above_ratio}%</b></span>
+      <span>开盘30分量占 <b>${v.open30_vol_pct}%</b> · 此后黄线仅动 <b>${v.open30_vwap_gap > 0 ? '+' : ''}${v.open30_vwap_gap}%</b></span>
+    </div>
+    <div class="vwap-tail">尾盘30分：价格 <b class="${v.tail_move_pct >= 0 ? 'up' : 'down'}">${v.tail_move_pct > 0 ? '+' : ''}${v.tail_move_pct}%</b> · 量占全天 <b>${v.tail_vol_pct}%</b>（平时同时段 <b>${v.tail_vol_ratio}×</b>）· 黄线动 <b>${v.vwap_shift_pct > 0 ? '+' : ''}${v.vwap_shift_pct}%</b></div>
+    <div class="vwap-verdict">${_hesc(v.verdict)}</div>
+    <div class="eff-note">${_hesc(v.note || '')}</div>
+  </div>`;
+}
 function renderIntraday(d) {
   const body = $('intradayBody'), sub = $('intradaySub');
   if (!d || !d.available) {
@@ -7765,6 +7803,7 @@ function renderIntraday(d) {
         <span>主导因素 <b>${_hesc(d.dominant || '—')}</b></span>
       </div>
     </div>
+    ${vwapHtml(d.vwap)}
     ${d.is_fallback ? `<div class="itd-fallback-note">当前非交易时段/今日暂无足够数据，自动显示最近交易日 <b>${_hesc(d.trade_date.slice(5))}</b> 的走势复盘。</div>` : ''}
     ${spark ? `<div class="itd-chart">${spark}<div class="itd-chart-cap">数字=时段编号，红涨绿跌 · 起始 ${d.segments[0].start} → ${d.segments[d.segments.length - 1].end} · 点归因可筛选</div></div>` : ''}
     <div class="itd-cs-bar"><span class="itd-cs-label">归因分布</span>${csHtml}</div>

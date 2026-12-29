@@ -447,6 +447,94 @@ def _attribute(seg: Dict, bars: List[Dict], win_start: _dt, win_end: _dt,
     }
 
 
+def intraday_vwap(win: List[Dict]) -> Dict:
+    """分时均价（白线=价格 / 黄线=当日成交量加权均价），并识别尾盘缩量拉抬。
+
+    对应「涨了3%但十股七亏」里的白线黄线：黄线=当日所有买家的平均成本，
+    白线在黄线上=当日买家平均赚，在下面=平均亏。
+    尾盘 30 分钟若价格明显上抬而量能远低于平时、黄色均价几乎不动，
+    标记为「缩量拉抬·收盘价需打问号」——只描述量价背离，不判定主力骗线、不产生信号。
+    分钟线含夜盘时一并计入（与日内复盘窗口一致），并明确标注。
+    """
+    na = {"available": False, "note": "分钟线不足，暂无法计算分时均价"}
+    if not win or len(win) < 8:
+        return na
+    vols = [float(b.get("volume") or 0) for b in win]
+    tot = sum(vols)
+    if tot <= 0:
+        return na
+    tp = [((float(b["high"]) + float(b["low"]) + float(b["close"])) / 3.0) for b in win]
+    cum_v, cum_tv = 0.0, 0.0
+    rv = []
+    for p, v in zip(tp, vols):
+        cum_v += v
+        cum_tv += p * v
+        rv.append(cum_tv / cum_v if cum_v > 0 else p)
+    vwap = rv[-1]
+    last = float(win[-1]["close"])
+    hi = max(float(b["high"]) for b in win)
+    lo = min(float(b["low"]) for b in win)
+    n = len(win)
+    start_dt = _parse_dt(win[0]["time"])
+    end_dt = _parse_dt(win[-1]["time"])
+    # 开盘首 30 分钟 / 尾盘 30 分钟（按分钟线时间切）
+    first30_n = tail30_n = 0
+    if start_dt and end_dt:
+        for i, b in enumerate(win):
+            dt = _parse_dt(b["time"])
+            if dt is None:
+                continue
+            if (dt - start_dt).total_seconds() <= 1800:
+                first30_n = i + 1
+            if (end_dt - dt).total_seconds() <= 1800:
+                tail30_n = max(tail30_n, n - i)   # 从末尾往回数的根数(取首次满足条件的那根)
+    first30_n = min(n, max(1, first30_n or min(6, n)))
+    tail30_n = min(n - 1, max(1, tail30_n or min(6, n - 1)))
+    open_vol = sum(vols[:first30_n])
+    tail_vol = sum(vols[-tail30_n:])
+    tail_start = float(win[n - tail30_n - 1]["close"]) if n > tail30_n else float(win[0].get("open", win[0]["close"]))
+    vwap_before_tail = rv[n - tail30_n - 1] if n > tail30_n else rv[0]
+    vwap_after_open30 = rv[first30_n - 1]
+    non_tail = vols[:n - tail30_n]
+    rest_avg = sum(non_tail) / len(non_tail) if non_tail else 0.0
+    tail_avg = tail_vol / tail30_n
+    tail_ratio = (tail_avg / rest_avg) if rest_avg > 0 else 0.0
+    tail_move = (last / tail_start - 1.0) * 100.0 if tail_start else 0.0
+    vwap_shift = (vwap / vwap_before_tail - 1.0) * 100.0 if vwap_before_tail else 0.0
+    vs_vwap = (last / vwap - 1.0) * 100.0 if vwap else 0.0
+    above_ratio = sum(1 for c, v in zip([float(b["close"]) for b in win], rv) if c >= v) / n * 100.0
+    open30_vol_pct = open_vol / tot * 100.0
+    tail_vol_pct = tail_vol / tot * 100.0
+    open30_vwap_gap = (vwap_after_open30 / vwap - 1.0) * 100.0 if vwap else 0.0
+    crossed_up = last >= vwap and float(win[n - tail30_n - 1]["close"]) < vwap_before_tail if n > tail30_n else False
+    # 量价背离分级: 尾盘明显上抬 + 量能明显低于平时 + 均价几乎没动
+    if tail_move >= 0.30 and tail_ratio <= 0.60 and abs(vwap_shift) <= 0.10 and (crossed_up or last >= vwap):
+        level, verdict = "suspicious", "尾盘缩量拉抬 · 收盘价需打问号"
+    elif tail_move >= 0.20 and tail_ratio <= 0.80 and abs(vwap_shift) <= 0.15:
+        level, verdict = "thin", "尾盘上抬量能偏轻"
+    else:
+        level, verdict = "normal", "尾盘量价无明显背离"
+    note = (
+        f"白线=现价 {last:g}，黄线=当日成交量加权均价 {vwap:.2f}（今日买家的平均成本），"
+        f"现价{'高于' if vs_vwap >= 0 else '低于'}均价 {abs(vs_vwap):.2f}%，"
+        f"全天 {above_ratio:.0f}% 的时间在均价上方；开盘首30分钟成交占 {open30_vol_pct:.0f}%，"
+        f"此后黄线仅移动 {open30_vwap_gap:+.2f}%。尾盘30分钟价格 {tail_move:+.2f}%、"
+        f"成交占全天 {tail_vol_pct:.1f}%（约为平时同时段 {tail_ratio:.2f} 倍），黄线移动 {vwap_shift:+.2f}%。"
+        "仅描述当日量价背离与收盘价代表性，不判定主力意图、不产生买卖信号；含夜盘时一并计入，"
+        "且只算今天，不记得前几日的高位套牢盘。"
+    )
+    return {
+        "available": True, "level": level, "verdict": verdict,
+        "last": round(last, 4), "vwap": round(vwap, 2), "high": round(hi, 4), "low": round(lo, 4),
+        "vs_vwap_pct": round(vs_vwap, 2), "above_ratio": round(above_ratio, 1),
+        "open30_vol_pct": round(open30_vol_pct, 1), "open30_vwap_gap": round(open30_vwap_gap, 2),
+        "tail_start": round(tail_start, 4), "tail_move_pct": round(tail_move, 2),
+        "tail_vol_pct": round(tail_vol_pct, 1), "tail_vol_ratio": round(tail_ratio, 2),
+        "vwap_shift_pct": round(vwap_shift, 2), "crossed_up": bool(crossed_up),
+        "note": note,
+    }
+
+
 def analyze_intraday(symbol: str, name: str = "") -> Dict:
     """今日走势复盘主入口。今天没有足够分钟线(周末/未开盘)时回退到最近交易日并标明日期。"""
     today = _date.today()
@@ -568,6 +656,7 @@ def analyze_intraday(symbol: str, name: str = "") -> Dict:
             "narrative": narrative,
         },
         "segments": out_segs,
+        "vwap": intraday_vwap(win),
         "external": ext,
         "news": [{"time": n["time"], "title": n["title"], "source": n["source"]} for n in news[:8]],
         "calendar": [{"time": c["time"], "event": c["event"], "region": c["region"]} for c in cal[:6]],

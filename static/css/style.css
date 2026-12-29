@@ -3398,3 +3398,13 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
 .acc-foot small{color:var(--text3);margin-left:4px}
 .acc-tag{padding:2px 7px;border-radius:99px;font-size:9px;font-weight:700;border:1px solid rgba(251,191,36,.35);color:#fbbf24;background:rgba(251,191,36,.1)}
 .acc-tag.acc-below_cost,.acc-tag.acc-broken{border-color:rgba(52,211,153,.4);color:#34d399;background:rgba(52,211,153,.1)}
+.vwap-box{border-color:rgba(251,191,36,.22);background:rgba(56,189,248,.035)}
+.vwap-box.vwap-suspicious{border-color:rgba(251,191,36,.55);background:rgba(251,191,36,.065)}
+.vwap-box.vwap-thin{border-color:rgba(148,163,184,.32)}
+.vwap-map{display:block;width:100%;height:82px;border-radius:6px;background:rgba(7,12,22,.55);border:1px solid var(--border);margin:4px 0 6px}
+.vwap-kpi{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:9px;color:var(--text3);margin-bottom:4px}
+.vwap-kpi b,.vwap-tail b{font-family:var(--mono);color:#e2e8f0;font-weight:600}
+.vwap-tail{font-size:9.3px;color:var(--text2);line-height:1.5}
+.vwap-verdict{margin-top:6px;font-size:10px;font-weight:700;color:#94a3b8}
+.vwap-suspicious .vwap-verdict{color:#fbbf24}
+.vwap-thin .vwap-verdict{color:#7dd3fc}
