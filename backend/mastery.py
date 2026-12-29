@@ -373,6 +373,57 @@ def decision(symbol: str, name: str = "", period: str = "daily", limit: int = 24
 
 
 # ==================== 7. 拆解盘口(代理视图) ====================
+def _oi_zone(vals, oik, driftk, idxs) -> Dict:
+    """单个价位区间的换手性质: 每100手换手对应的净增仓手数 → 建仓/出清/换手。"""
+    ks = [k for k in idxs if 0 <= k < len(vals)]
+    v = float(sum(vals[k] for k in ks))
+    o = float(sum(oik[k] for k in ks))
+    d = float(sum(driftk[k] for k in ks))
+    ratio = (o / v * 100.0) if v > 0 else 0.0   # 每100手换手里净增(减)仓手数
+    if ratio >= 0.5:
+        kind, tag = "build", "建仓"
+        side = "多头增仓" if d > 0 else ("空头增仓" if d < 0 else "双向增仓")
+    elif ratio <= -0.5:
+        kind, tag = "clear", "出清"
+        side = "空头回补" if d > 0 else ("多头平仓" if d < 0 else "双向减仓")
+    else:
+        kind, tag = "churn", "换手"
+        side = "多空换手 / 移仓"
+    return {"oi": int(round(o)), "ratio": round(ratio, 2), "kind": kind, "tag": tag, "side": side}
+
+
+def _oi_positioning(vals, oik, driftk, va_bins, poc_i, poc, val, vah, window, net_oi, net_pct, base_ratio) -> Dict:
+    """用K线持仓量变化(ΔOI)估算高换手区是建仓还是出清(非逐笔持仓)。"""
+    v = float(vals.sum())
+    if v <= 0:
+        return {"available": False, "note": "无成交量数据，无法估算建仓/出清"}
+    poc_zone = _oi_zone(vals, oik, driftk, range(poc_i - 2, poc_i + 3))
+    va_zone = _oi_zone(vals, oik, driftk, va_bins or range(poc_i - 2, poc_i + 3))
+    return {
+        "available": True,
+        "window": window,
+        "net_oi": int(round(net_oi)),
+        "net_oi_pct": round(net_pct, 2),
+        "base_ratio": round(base_ratio, 2),
+        "poc": {**poc_zone, "price": poc},
+        "va": {**va_zone, "val": val, "vah": vah},
+        "note": "建仓/出清按每根K线持仓变化ΔOI按价格区间摊分到换手柱估算：每100手换手净增仓≥0.5手记建仓、≤-0.5手记出清，其余记换手；同一根K线内开仓平仓无法拆分，仅为代理。",
+    }
+
+
+def _short_trend(bars: List[Dict], n: int = 5) -> Dict:
+    """近 n 根收盘方向, 给路况图的小车加方向性。"""
+    if not bars or len(bars) <= n:
+        return {"dir": "flat", "chg_pct": 0.0, "bars": n, "arrow": "→", "text": "数据不足"}
+    a = float(bars[-n - 1].get("close") or 0)
+    b = float(bars[-1].get("close") or 0)
+    chg = ((b - a) / a * 100.0) if a else 0.0
+    d = "up" if chg > 0.05 else ("down" if chg < -0.05 else "flat")
+    word = "向上" if d == "up" else ("向下" if d == "down" else "横盘")
+    arrow = "▲" if d == "up" else ("▼" if d == "down" else "→")
+    return {"dir": d, "chg_pct": round(chg, 2), "bars": n, "arrow": arrow,
+            "word": word, "text": f"近{n}根 {chg:+.2f}%（{word}）"}
+
 def tape_structure(symbol: str, name: str = "", period: str = "daily", limit: int = 240) -> Dict:
     """盘口结构代理: 明确标注非真实五档/逐笔挂单, 全部为 K 线与期权持仓估算。"""
     if (symbol or "").strip().upper() == "MARKET":
@@ -389,17 +440,38 @@ def tape_structure(symbol: str, name: str = "", period: str = "daily", limit: in
     bins = 40
     step = (hi - lo) / bins if hi > lo else 1.0
     vals = np.zeros(bins, dtype=float)
+    volk = np.zeros(bins, dtype=float)     # 不加固权系数的原始换手, 与持仓变化同口径
+    oik = np.zeros(bins, dtype=float)      # 按价位摊分的净持仓变化(ΔOI), 用于区分建仓/出清
+    driftk = np.zeros(bins, dtype=float)   # 同位价上的价格漂移(只取符号), 判断多空方向
+    prev_hold = float(bars[-61].get("hold") or 0) if len(bars) > 60 else 0.0
+    prev_close = float(bars[-61].get("close") or 0) if len(bars) > 60 else 0.0
     for i, b in enumerate(seg):
         vol = float(b.get("volume") or 0)
+        hold = float(b.get("hold") or 0)
+        close_i = float(b.get("close") or 0)
+        do = (hold - prev_hold) if (hold > 0 and prev_hold > 0) else 0.0
+        dp = (close_i - prev_close) if (close_i > 0 and prev_close > 0) else 0.0
+        if hold > 0:
+            prev_hold = hold
+        if close_i > 0:
+            prev_close = close_i
         if vol <= 0:
             continue
         k1 = max(0, int((b["low"] - lo) / step))
         k2 = min(bins - 1, int((b["high"] - lo) / step))
         w = 0.4 + 0.6 * (i / max(1, len(seg) - 1))
+        share = vol * w / (k2 - k1 + 1)
+        raw_share = vol / (k2 - k1 + 1)
+        do_share = do / (k2 - k1 + 1)
+        dp_share = dp / (k2 - k1 + 1)
         for k in range(k1, k2 + 1):
-            vals[k] += vol * w / (k2 - k1 + 1)
+            vals[k] += share
+            volk[k] += raw_share
+            oik[k] += do_share
+            driftk[k] += dp_share
     tot = float(vals.sum())
     profile = []
+    pick = []
     if tot > 0:
         sm = np.convolve(vals, np.ones(3) / 3, mode="same")
         poc_i = int(np.argmax(sm))
@@ -419,6 +491,18 @@ def tape_structure(symbol: str, name: str = "", period: str = "daily", limit: in
     else:
         poc = vah = val = last
         profit = 50.0
+    # 换手性质(估算): 把每根K线的持仓变化ΔOI按价格区间摊到换手柱上, 区分建仓/出清/换手
+    hold0 = float(bars[-61].get("hold") or 0) if len(bars) > 60 else float(seg[0].get("hold") or 0)
+    hold1 = float(seg[-1].get("hold") or 0)
+    net_oi = float(oik.sum())
+    raw_tot = float(volk.sum())
+    positioning = _oi_positioning(
+        volk, oik, driftk, pick, int(np.argmax(np.convolve(vals, np.ones(3) / 3, mode="same"))) if tot > 0 else bins // 2,
+        poc=poc, val=val, vah=vah, window=len(seg), net_oi=net_oi,
+        net_pct=((hold1 - hold0) / hold0 * 100.0) if (hold0 > 0 and hold1 > 0) else 0.0,
+        base_ratio=(net_oi / raw_tot * 100.0) if raw_tot > 0 else 0.0,
+    )
+    trend = _short_trend(bars, 5)
     # 止损单聚集带(估算): 近20根摆动高低 + 0.4ATR, 并以现价 ±2.5ATR 限幅, 避免远期极值把带子拉得过远
     piv = _pivots(bars, 20)
     cap = 2.5 * atr
@@ -464,6 +548,7 @@ def tape_structure(symbol: str, name: str = "", period: str = "daily", limit: in
         "stops": {"up": stop_up, "down": stop_dn, "round_up": round_up, "round_dn": round_dn},
         "pressure": {"buy_pct": buy_pct, "sell_pct": round(100 - buy_pct, 1)},
         "walls": walls, "lines": lines,
+        "positioning": positioning, "trend": trend,
         "disclaimer": "盘口结构代理: 基于日/分钟K线成交量分布、摆动高低点、整数关口与期权持仓估算，"
                       "不是交易所真实五档/逐笔挂单，仅作成本区与止损拥挤度参考，不构成投资建议。",
     }
