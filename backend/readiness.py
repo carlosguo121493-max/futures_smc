@@ -277,6 +277,7 @@ def _compute(bars: List[Dict], options: Optional[Dict] = None) -> Dict:
         "probe_count": probe["count"], "probe_up": probe["up"], "probe_down": probe["down"],
         "probe_dir": probe["dir"], "probe_recover": round(probe["recover"], 1),
         "probe_trichotomy": probe_trichotomy(bars, range_high, range_low, atr),
+        "accumulation": accumulation_zone(bars),
         "compress_days": days, "width_pctile": round(pctile, 1),
         "atr_pct": round(atr / price * 100, 2),
         "vol_ratio": round(vr, 2), "hold_chg": round(hold_chg, 2),
@@ -285,6 +286,100 @@ def _compute(bars: List[Dict], options: Optional[Dict] = None) -> Dict:
         "target_up": round(target_up, 2), "target_down": round(target_down, 2),
         "measured_pct": round(measured_pct, 2),
         "note": note,
+    }
+
+
+def accumulation_zone(bars: List[Dict]) -> Dict:
+    """主力建仓段（日线估算代理）。
+
+    近 60 根里找「增仓上涨」波段（8~20 根、收盘涨≥3%、净持仓增加），取评分最高一段:
+      · 成本 = 段内成交量加权均价(VWAP), 区间 = 段内高低点;
+      · 现价相对成本 / 高点的位置, 对应视频里的「10 块买入后被套 -8%」;
+      · 套牢盘 = 近 60 根换手分布在现价上方的占比。
+    只描述结构, 不判断主力身份, 不产生买卖信号。
+    """
+    na = {"available": False, "note": "日线数据不足（需≥60根）"}
+    if not bars or len(bars) < 60:
+        return na
+    tail = bars[-60:]
+    if sum(1 for b in tail if (b.get("hold") or 0) > 0) < 5:
+        return {"available": False, "note": "该品种日线缺持仓量，无法估算建仓段"}
+    last_i = len(tail) - 1
+    best = None
+    for e in range(last_i, max(-1, last_i - 22), -1):
+        for s in range(e - 7, e - 20, -1):
+            if s <= 0:
+                break
+            seg = tail[s:e + 1]
+            p0 = float(seg[0].get("close") or 0)
+            p1 = float(seg[-1].get("close") or 0)
+            if p0 <= 0 or p1 <= p0 * 1.03:
+                continue
+            h0 = float(tail[s - 1].get("hold") or 0)
+            h1 = float(seg[-1].get("hold") or 0)
+            if h0 <= 0 or h1 <= h0:
+                continue
+            oi_pct = (h1 - h0) / h0 * 100.0
+            gain = (p1 / p0 - 1.0) * 100.0
+            score = gain + oi_pct * 0.5 + len(seg) * 0.1 - (last_i - e) * 0.05
+            if best is None or score > best[0]:
+                best = (score, s, e, gain, oi_pct)
+    if not best:
+        return {"available": False, "note": "近 60 根日线未见「增仓 + 上涨」的建仓波段"}
+    _, s, e, gain, oi_pct = best
+    seg = tail[s:e + 1]
+    vols = [float(b.get("volume") or 0) for b in seg]
+    tv = sum(vols) or 1.0
+    cost = sum(((float(b["high"]) + float(b["low"]) + float(b["close"])) / 3.0) * v
+               for b, v in zip(seg, vols)) / tv
+    low = float(min(b["low"] for b in seg))
+    high = float(max(b["high"] for b in seg))
+    price = float(bars[-1].get("close") or 0)
+    if price <= 0 or cost <= 0:
+        return na
+    # 量能: 段内均量 / 段前20日均量
+    prior = bars[max(0, len(bars) - 60 + s - 20):len(bars) - 60 + s] if len(bars) > 60 else []
+    base_v = float(np.mean([float(b.get("volume") or 0) for b in prior])) if prior else 0.0
+    vol_ratio = (float(np.mean(vols)) / base_v) if base_v > 0 else 0.0
+    # 套牢盘: 近60根换手分布在现价上方的占比 (与 _volume_profile 同口径, 不加近端权重)
+    lo60 = float(min(b["low"] for b in tail))
+    hi60 = float(max(b["high"] for b in tail))
+    trap = 0.0
+    if hi60 > lo60:
+        step = (hi60 - lo60) / PROFILE_BINS
+        bins = np.zeros(PROFILE_BINS, dtype=float)
+        for b in tail:
+            v = float(b.get("volume") or 0)
+            if v <= 0:
+                continue
+            k1 = max(0, int((float(b["low"]) - lo60) / step))
+            k2 = min(PROFILE_BINS - 1, int((float(b["high"]) - lo60) / step))
+            bins[k1:k2 + 1] += v / max(1, k2 - k1 + 1)
+        tot = float(bins.sum()) or 1.0
+        kp = int(np.clip((price - lo60) / step, 0, PROFILE_BINS))
+        trap = float(bins[kp:].sum()) / tot * 100.0
+    vs_cost = (price / cost - 1.0) * 100.0
+    from_high = (price / high - 1.0) * 100.0
+    if price > high:
+        status, status_cn = "above", "已冲出建仓区高点"
+    elif price >= cost:
+        status, status_cn = "inside", "在建仓区成本上方"
+    elif price >= low:
+        status, status_cn = "below_cost", "跌破建仓成本（仍在区间内）"
+    else:
+        status, status_cn = "broken", "跌破建仓区低点"
+    return {
+        "available": True,
+        "start": str(seg[0].get("time") or "")[:10],
+        "end": str(seg[-1].get("time") or "")[:10],
+        "bars": len(seg), "gain_pct": round(gain, 1), "oi_pct": round(oi_pct, 1),
+        "cost": round(cost, 2), "low": round(low, 2), "high": round(high, 2),
+        "price": round(price, 2), "vs_cost_pct": round(vs_cost, 1),
+        "from_high_pct": round(from_high, 1), "trap_pct": round(trap, 1),
+        "vol_ratio": round(vol_ratio, 2), "status": status, "status_cn": status_cn,
+        "note": ("建仓段按日线「连续上涨 + 净增仓」识别（8~20 根、涨≥3%），成本取段内成交量加权均价；"
+                 "套牢盘=近 60 根换手分布在现价上方的占比。看不到主力身份与逐笔开平，"
+                 "连续合约换月持仓会跳变，仅为估算代理，不参与打分。"),
     }
 
 

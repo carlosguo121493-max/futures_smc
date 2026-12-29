@@ -1584,6 +1584,43 @@ function absorptionHtml(ab) {
     <div class="eff-note">${_hesc(ab.note || '')}</div>
   </div>`;
 }
+// 建仓段（日线估算代理）: 增仓上涨波段 + 成本线 + 现价位置 + 高位套牢盘
+function accumulationHtml(acc) {
+  if (!acc || !acc.available) return '';
+  const n = v => { const x = Number(v); if (!isFinite(x)) return '—'; return Math.abs(x) >= 1000 ? String(Math.round(x)) : String(Math.round(x * 100) / 100); };
+  const low = Number(acc.low), high = Number(acc.high), cost = Number(acc.cost), price = Number(acc.price);
+  const W = 340, H = 82, padX = 10;
+  const mn = Math.min(low, cost, price), mx = Math.max(high, cost, price);
+  const pad = (mx - mn || 1) * 0.05;
+  const xOf = v => padX + (v - (mn - pad)) / ((mx + pad) - (mn - pad)) * (W - padX * 2);
+  const xl = xOf(low), xh = xOf(high), xc = xOf(cost), xp = xOf(price);
+  const distCol = acc.from_high_pct < 0 ? '#34d399' : acc.from_high_pct > 0 ? '#ff7b72' : '#94a3b8';
+  const vsCol = acc.vs_cost_pct < 0 ? '#34d399' : '#ff7b72';
+  const bandY = 26, bandH = 16;
+  const svg = `<svg class="acc-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="建仓段成本区间示意">
+    <text x="${padX}" y="12" fill="#cbd5e1" font-size="9" font-family="sans-serif">建仓区 ${n(low)} ~ ${n(high)}</text>
+    <text x="${W - padX}" y="12" text-anchor="end" fill="${distCol}" font-size="9.5" font-weight="700" font-family="sans-serif">距高点 ${acc.from_high_pct > 0 ? '+' : ''}${acc.from_high_pct.toFixed(1)}%</text>
+    <rect x="${xl.toFixed(1)}" y="${bandY}" width="${Math.max(3, xh - xl).toFixed(1)}" height="${bandH}" rx="3" fill="rgba(251,191,36,.15)" stroke="#fbbf24" stroke-width=".9"/>
+    <line x1="${xc.toFixed(1)}" y1="${bandY - 4}" x2="${xc.toFixed(1)}" y2="${bandY + bandH + 4}" stroke="#fbbf24" stroke-width="1.1" stroke-dasharray="2 2"/>
+    <text x="${Math.max(padX + 28, Math.min(W - padX - 28, xc)).toFixed(1)}" y="58" text-anchor="middle" fill="#fbbf24" font-size="9" font-weight="600" font-family="sans-serif">成本 ${n(cost)}</text>
+    <path d="M${xp.toFixed(1)} 18 l4.5 6 h-9 z" fill="#58a6ff"/>
+    <line x1="${xp.toFixed(1)}" y1="${bandY}" x2="${xp.toFixed(1)}" y2="${bandY + bandH}" stroke="rgba(88,166,255,.6)" stroke-width="1" stroke-dasharray="1.5 2"/>
+    <text x="${Math.max(padX + 42, Math.min(W - padX - 42, xp)).toFixed(1)}" y="72" text-anchor="middle" fill="#7cc4ff" font-size="9.5" font-weight="700" font-family="sans-serif">现价 ${n(price)} · ${acc.vs_cost_pct > 0 ? '+' : ''}${acc.vs_cost_pct.toFixed(1)}%</text>
+  </svg>`;
+  return `<div class="eff-box acc-box acc-${_hesc(acc.status)}" title="${_hesc(acc.note || '')}">
+    <div class="eff-head">建仓段（估算） <span>增仓上涨波段 · 成本=段内成交均价 · 不参与打分</span></div>
+    <div class="acc-kpi">
+      <span>${_hesc(String(acc.start).slice(5))} → ${_hesc(String(acc.end).slice(5))} · ${acc.bars} 根</span>
+      <span>涨 <b>+${Number(acc.gain_pct).toFixed(1)}%</b> · 持仓 <b>${acc.oi_pct > 0 ? '+' : ''}${Number(acc.oi_pct).toFixed(1)}%</b> · 量能 <b>${Number(acc.vol_ratio || 0).toFixed(2)}×</b></span>
+    </div>
+    ${svg}
+    <div class="acc-foot">
+      <span class="acc-tag acc-${_hesc(acc.status)}">${_hesc(acc.status_cn)}</span>
+      <span>高位套牢盘 <b>${Number(acc.trap_pct || 0).toFixed(0)}%</b><small>近60根换手在现价上方</small></span>
+    </div>
+    <div class="eff-note">${_hesc(acc.note || '')}</div>
+  </div>`;
+}
 // 边界试探三分法：吃掉 / 挡住 / 撤掉（日线 OHLCV 估算代理）
 function probeTrichotomyHtml(t) {
   if (!t || !t.available) return '';
@@ -6154,6 +6191,7 @@ function renderReadiness(d) {
     <div class="rd-meta">箱体 ${d.range_low} ~ ${d.range_high}（宽 ${d.range_width_pct}%）· POC ${d.poc} · ${d.peak_shape} · 试探 ${d.probe_count} 次(${d.probe_dir}) · 压缩 ${d.compress_days} 天 · 分位 ${d.width_pctile} · 量比 ${d.vol_ratio} · 持仓 ${d.hold_chg > 0 ? '+' : ''}${d.hold_chg}%</div>
     <div class="rd-note">${d.note}</div>
     <div class="rd-hint">不预判方向：只标记条件概率升高的状态与触发/失效价。突破后用量度目标评估空间，反向破位立即放弃。点击「做多触发 / 做空触发」可看对应K线计划与文字说明；图层开关「蓄势区间/触发价」可在 K 线上显示。</div>
+    ${accumulationHtml(d.accumulation)}
     ${probeTrichotomyHtml(d.probe_trichotomy)}
     ${efficiencyHtml(d.efficiency)}`;
 

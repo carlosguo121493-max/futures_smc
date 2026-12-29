@@ -3389,3 +3389,12 @@ body.in-app .page,body.in-app .page.active{min-height:calc(100vh - 74px)}
 .pos-build{color:#fbbf24;font-weight:700}
 .pos-clear{color:#38bdf8;font-weight:700}
 .pos-churn{color:#94a3b8;font-weight:700}
+.acc-box{border-color:rgba(251,191,36,.22);background:rgba(251,191,36,.035)}
+.acc-kpi{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:9px;color:var(--text3);margin-bottom:2px}
+.acc-kpi b{color:#e2e8f0;font-family:var(--mono);font-weight:600}
+.acc-map{display:block;width:100%;height:82px;border-radius:6px;background:rgba(7,12,22,.55);border:1px solid var(--border);margin:4px 0 6px}
+.acc-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:9.3px;color:var(--text2)}
+.acc-foot b{font-family:var(--mono);color:#fbbf24}
+.acc-foot small{color:var(--text3);margin-left:4px}
+.acc-tag{padding:2px 7px;border-radius:99px;font-size:9px;font-weight:700;border:1px solid rgba(251,191,36,.35);color:#fbbf24;background:rgba(251,191,36,.1)}
+.acc-tag.acc-below_cost,.acc-tag.acc-broken{border-color:rgba(52,211,153,.4);color:#34d399;background:rgba(52,211,153,.1)}
