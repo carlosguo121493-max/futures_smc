@@ -328,12 +328,26 @@ def decision(symbol: str, name: str = "", period: str = "daily", limit: int = 24
         f"价格反向脱离 POC {piv['poc']} 且持仓不跟",
     ]
     no_do.append("逆势加仓、亏损后摊平成本、无止损不止盈")
-    # 与总闸多数方向对照: 拍板来自客观入场体检, 若与总闸方向相反须显式点出冲突并降级
+    # 与总闸多数方向对照: 总闸=唯一结论, 拍板来自入场体检; 方向相反时必须真正降级为观望
     gate_bias = "偏多" if ups > downs else ("偏空" if downs > ups else "震荡/不清")
     conflict = None
+    alt = None
     if action in ("long", "short") and loaded >= 4:
-        if (action == "long" and gate_bias == "偏空") or (action == "short" and gate_bias == "偏多"):
-            conflict = f"拍板{direction_cn}与总闸多数方向（{gate_bias}，{ups}多/{downs}空）相反 → 冲突，按纪律降级为轻仓/等确认"
+        # 总闸明确反向, 或总闸本身多空对撞(观望), 都不允许拍板顶层直接站队
+        opposite = (action == "long" and (gate_bias == "偏空" or (ups and downs))) or \
+                   (action == "short" and (gate_bias == "偏多" or (ups and downs)))
+        if opposite:
+            alt = {
+                "direction_cn": direction_cn, "action_cn": action_cn,
+                "score": good[0][1].get("score"), "quality_cn": good[0][1].get("verdict_cn"),
+                "entry": round(entry_p, 2), "stop": round(stop_p, 2),
+                "target": round(target_p, 2), "rr": rr,
+            }
+            conflict = (f"拍板{alt['direction_cn']}与总闸（{gate_bias}，{ups}多/{downs}空）相反 → "
+                        "按「总闸=唯一结论」已降级为观望，仅保留该方向作备选")
+            action, action_cn = "wait", "观望 · 与总闸方向冲突"
+            direction_cn = "观望"
+            no_do.append(f"总闸{gate_bias}时不做反向{alt['direction_cn']}，等总闸转向或回到同向再考虑")
     return {
         "available": True, "symbol": symbol, "name": name, "price": last, "atr": round(atr, 2),
         "decision": {
@@ -341,10 +355,13 @@ def decision(symbol: str, name: str = "", period: str = "daily", limit: int = 24
             "entry": round(entry_p, 2), "stop": round(stop_p, 2), "target": round(target_p, 2),
             "rr": rr, "quality": (good[0][1].get("score") if len(good) == 1 else None),
             "quality_cn": (good[0][1].get("verdict_cn") if len(good) == 1 else None),
+            "alt": alt,
             "no_do": no_do,
-            "reason": (f"入场体检 {good[0][1].get('score')} 分（{good[0][1].get('verdict_cn')}），"
-                       f"盈亏比 {rr}，{action_cn}" if len(good) == 1 else
-                       "入场质量或盈亏比未同时达标，按纪律不站队，等结构/位置更清晰"),
+            "reason": (f"入场体检{alt['direction_cn']} {alt['score']} 分（{alt['quality_cn']}），盈亏比 {alt['rr']}；"
+                       f"但与总闸{gate_bias}（{ups}多/{downs}空）相反，按纪律降级为观望，仅保留为备选" if alt else
+                       (f"入场体检 {good[0][1].get('score')} 分（{good[0][1].get('verdict_cn')}），"
+                        f"盈亏比 {rr}，{action_cn}" if len(good) == 1 else
+                        "入场质量或盈亏比未同时达标，按纪律不站队，等结构/位置更清晰")),
         },
         # 弹窗 K 线价位标注用的结构化价位(均为历史统计参考, 非预测)
         "levels": {

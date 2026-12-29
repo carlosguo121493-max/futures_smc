@@ -8952,8 +8952,9 @@ function renderDecision(d) {
       <div class="desk-verdict-main">${escHtml(a.action_cn)}</div>
       <div class="desk-verdict-sub">${escHtml(a.reason)}</div>
     </div>
+    ${a.alt ? `<div class="desk-flag">备选方案（与总闸相反，暂不执行）：${escHtml(a.alt.action_cn)} · 体检 ${a.alt.score} 分 · 盈亏比 ${a.alt.rr}；下方价位仅供总闸转向后参考</div>` : ''}
     <div class="desk-kpis">
-      ${kpi('入场触发', a.entry)}${kpi('证伪价', a.stop, 'down')}${kpi('第一目标', a.target, 'up')}${kpi('盈亏比', a.rr)}
+      ${kpi(a.alt ? '备选入场' : '入场触发', a.entry)}${kpi(a.alt ? '备选证伪' : '证伪价', a.stop, 'down')}${kpi(a.alt ? '备选目标' : '第一目标', a.target, 'up')}${kpi('盈亏比', a.rr)}
     </div>
     <div class="desk-note decision-kline-link" id="decisionKlineLink" title="点击在K线图上用价位线直观查看">📈 点击在K线图上标注入场触发 / 证伪价 / 第一目标 / 反手量度目标 · <span style="color:#7dd3fc">可一键设到价提醒</span></div>
     <div class="desk-sec">证据强度 · 量化建模 <span class="desk-ev ${ev.score >= 75 ? 'up' : ev.score >= 50 ? '' : 'warn'}">${ev.score} / 100 · ${escHtml(ev.label)}</span></div>
