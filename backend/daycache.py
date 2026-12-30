@@ -19,7 +19,7 @@ from typing import Any, Callable, Dict, Optional
 from zoneinfo import ZoneInfo
 
 _TZ = ZoneInfo("Asia/Shanghai")
-_DAY: Dict[str, tuple] = {}          # key -> (bucket, value)
+_DAY: Dict[str, tuple] = {}          # key -> (bucket, value, written_at)
 _LOCKS: Dict[str, threading.Lock] = {}
 _GUARD = threading.RLock()
 
@@ -73,7 +73,7 @@ def day_cached(key: str, fn: Callable[[], Any], *, force: bool = False,
         value = fn()
         if accept is None or accept(value):
             with _GUARD:
-                _DAY[key] = (bucket, value)
+                _DAY[key] = (bucket, value, datetime.now(_TZ))
         return value
 
 
@@ -84,6 +84,20 @@ def invalidate(prefix: Optional[str] = None) -> int:
         for k in keys:
             _DAY.pop(k, None)
         return len(keys)
+
+
+def age_seconds(key: str) -> Optional[float]:
+    """当前有效缓存条目已存在的秒数; 未命中返回 None。"""
+    with _GUARD:
+        hit = _DAY.get(key)
+        bucket = session_bucket()
+        if not (hit and hit[0] == bucket):
+            return None
+        try:
+            written = hit[2] if len(hit) > 2 else datetime.fromisoformat(hit[0]).replace(tzinfo=_TZ)
+            return (datetime.now(_TZ) - written).total_seconds()
+        except Exception:
+            return None
 
 
 def info(key: Optional[str] = None) -> Dict[str, Any]:

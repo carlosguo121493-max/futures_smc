@@ -2612,7 +2612,7 @@ function _planSyncNative() {
 function _recSyncNative() {
   try {
     if (!window.AndroidPlan || typeof window.AndroidPlan.syncRecommend !== 'function') return;
-    const cache = _getRecCache();
+    const cache = _getRecCache(true);
     const items = (cache && cache.data && cache.data.items) ? cache.data.items : [];
     // 推荐项本身没有时段字段, 借用在「闹钟提醒」里为同品种设的最早闹铃时刻作为排序依据。
     // 没设闹钟的品种 alarm_time 为空, 桌面卡片排到最后。
@@ -3455,10 +3455,22 @@ function planEvalHtml(ev) {
 // ==================== 复盘: 明日观察推荐 ====================
 // 推荐结果缓存到浏览器本地: 日常进入秒开, 只有手动点「刷新推荐」才强制重算并回写缓存。
 const REC_CACHE_KEY = 'futures_recommend_cache_v1';
-function _getRecCache() {
+const REC_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;  // 最多缓存 1 天, 过期或跨自然日自动重扫
+function _localDayKey(ts) {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+function _getRecCache(allowStale = false) {
   try {
     const o = JSON.parse(localStorage.getItem(REC_CACHE_KEY) || 'null');
-    if (o && o.data && o.ts) return o;
+    if (!o || !o.data || !o.ts) return null;
+    const stale = (Date.now() - o.ts) > REC_CACHE_MAX_AGE_MS ||
+                  _localDayKey(o.ts) !== _localDayKey(Date.now());
+    if (stale) {
+      if (!allowStale) localStorage.removeItem(REC_CACHE_KEY);
+      return allowStale ? o : null;
+    }
+    return o;
   } catch (e) {}
   return null;
 }
@@ -3484,7 +3496,7 @@ async function loadRecommendations(force = false) {
   }
   const btn = $('recRefreshBtn');
   setBtnLoading(btn, true);
-  body.innerHTML = `<div class="rec-loading"><span class="rec-spin"></span>${force ? '正在重新扫描全市场并对照你的交易记录，约需 20 秒...' : '加载明日观察（本时段已生成则秒开，收盘后首次约需 20 秒）...'}</div>`;
+  body.innerHTML = `<div class="rec-loading"><span class="rec-spin"></span>${force ? '正在重新扫描全市场并对照你的交易记录，约需 20 秒...' : '缓存已超过 1 天，正在重新扫描全市场，约需 20 秒...'}</div>`;
   try {
     // 后端日缓存 + 前端本地缓存双层; 只有手动点「刷新推荐」才带 refresh=1 强制重算
     const res = await fetch('/api/watch-recommend?limit=6' + (force ? '&refresh=1' : ''));
@@ -3593,7 +3605,7 @@ function renderRecommendations(d, cacheTs) {
     ${commonHtml}
     <div class="rec-summary">
       <span>扫描 ${d.total_scanned} 个品种 · 依据 ${d.basis}</span>
-      <span>${cacheTs ? `本机缓存 ${new Date(cacheTs).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}（点「刷新推荐」重新扫描） · ` : ''}${(d.cache_info && d.cache_info.as_of) ? `数据截至 ${d.cache_info.as_of} · ` : ''}${d.filtered_low_activity ? `已剔除 ${d.filtered_low_activity} 个活跃度<${d.activity_floor || 30} 的品种 · ` : ''}${d.filtered_low_space ? `已剔除 ${d.filtered_low_space} 个剩余空间<${d.space_floor || 5}% 的品种（贴近极值、收益天花板有限） · ` : ''}${d.ledger && d.ledger.added ? '已写入台账 ' + d.ledger.added + ' 条 · ' : ''}${d.scan_time ? '本次取数 ' + d.scan_time : ''}</span>
+      <span>${cacheTs ? `本机缓存 ${new Date(cacheTs).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}（最多存 1 天 · 点「刷新推荐」立即重扫） · ` : ''}${(d.cache_info && d.cache_info.as_of) ? `数据截至 ${d.cache_info.as_of} · ` : ''}${d.filtered_low_activity ? `已剔除 ${d.filtered_low_activity} 个活跃度<${d.activity_floor || 30} 的品种 · ` : ''}${d.filtered_low_space ? `已剔除 ${d.filtered_low_space} 个剩余空间<${d.space_floor || 5}% 的品种（贴近极值、收益天花板有限） · ` : ''}${d.ledger && d.ledger.added ? '已写入台账 ' + d.ledger.added + ' 条 · ' : ''}${d.scan_time ? '本次取数 ' + d.scan_time : ''}</span>
     </div>
     <div class="rec-grid">${cards}</div>
     ${exposure}

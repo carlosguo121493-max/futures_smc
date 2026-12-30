@@ -537,7 +537,12 @@ def api_trade_audit():
 @app.get("/api/watch-recommend")
 def api_watch_recommend(limit: int = 6, refresh: bool = False):
     n = max(3, min(limit, 10))
-    return _panel(f"recommend:{n}", lambda: recommend.build_recommendations(limit=n), refresh)
+    key = f"recommend:{n}"
+    # 内存缓存最多保留 1 天: 周末/节假日沿用同一收盘桶时也不会超过 24h 不更新
+    age = daycache.age_seconds(key)
+    if not refresh and age is not None and age > 86400:
+        refresh = True
+    return _panel(key, lambda: recommend.build_recommendations(limit=n), refresh)
 
 
 @app.get("/api/signal-stats")
