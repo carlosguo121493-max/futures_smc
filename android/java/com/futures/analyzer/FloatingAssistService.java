@@ -51,7 +51,7 @@ import java.util.regex.Pattern;
  *
  * 授权一次后，可在同花顺等行情 App 上层显示可拖动的悬浮球：
  *  - 自动读取当前界面文字识别正在看的品种（与网页同步的品种表匹配）
- *  - 自选清单（网页维护，通过 AndroidPlan.syncWatchlist 同步）
+ *  - 自选清单（网页维护 + 悬浮辅助内一键加入，双向同步）
  *  - 一键「做多 / 做空」评估：请求 /api/quick-eval，悬浮小窗给出入场体检结论
  *  - 「看趋势」：拉起本 App 并直达该品种走势分析页
  *
@@ -61,6 +61,7 @@ public class FloatingAssistService extends AccessibilityService {
 
     static final String PREFS = "futures_assist_prefs";
     static final String KEY_WATCHLIST = "watchlist_json";   // [{"symbol","name"}]
+    static final String KEY_WATCH_PENDING = "watch_pending_json"; // 悬浮辅助新增、待网页合并的条目
     static final String KEY_VARIETIES = "varieties_json";   // [{"symbol","name","search"}]
     static final String API_BASE = "https://ab61eefeef900ebc6.app.workbuddy.host";
     static final String SHARE = "O252TOSNZD";
@@ -112,6 +113,50 @@ public class FloatingAssistService extends AccessibilityService {
     static void saveWatchlist(Context ctx, String json) {
         if (ctx == null) return;
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_WATCHLIST, json).apply();
+    }
+
+    static boolean inWatchlist(Context ctx, String symbol) {
+        if (ctx == null || symbol == null || symbol.isEmpty()) return false;
+        try {
+            JSONArray arr = new JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getString(KEY_WATCHLIST, "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null && symbol.equals(o.optString("symbol", ""))) return true;
+            }
+        } catch (Exception ignore) {}
+        return false;
+    }
+
+    /** 悬浮辅助内把识别到的品种加入自选，并记一条 pending 供网页启动时合并回 localStorage */
+    static boolean addWatchlist(Context ctx, String symbol, String name) {
+        if (ctx == null || symbol == null || symbol.isEmpty() || "MARKET".equals(symbol)) return false;
+        android.content.SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        try {
+            JSONArray arr = new JSONArray(sp.getString(KEY_WATCHLIST, "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null && symbol.equals(o.optString("symbol", ""))) return false;
+            }
+            JSONObject item = new JSONObject();
+            item.put("symbol", symbol);
+            item.put("name", (name == null || name.isEmpty()) ? symbol : name);
+            arr.put(item);
+            JSONArray pend = new JSONArray(sp.getString(KEY_WATCH_PENDING, "[]"));
+            pend.put(item);
+            sp.edit().putString(KEY_WATCHLIST, arr.toString())
+                     .putString(KEY_WATCH_PENDING, pend.toString()).apply();
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
+    /** 网页拉取并清空待合并的自选条目 */
+    static String takePendingWatch(Context ctx) {
+        if (ctx == null) return "[]";
+        android.content.SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String s = sp.getString(KEY_WATCH_PENDING, "[]");
+        sp.edit().remove(KEY_WATCH_PENDING).apply();
+        return s;
     }
 
     static void saveVarieties(Context ctx, String json) {
@@ -299,7 +344,8 @@ public class FloatingAssistService extends AccessibilityService {
             String s = t.toString().trim();
             // 跳过本悬浮面板自身文字，避免把上次识别/自选品种读回去
             if (!s.contains("同花顺悬浮辅助") && !s.contains("识别到当前品种")
-                    && !s.contains("自选品种") && !s.contains("做多评估")) {
+                    && !s.contains("自选品种") && !s.contains("做多评估")
+                    && !s.contains("加入自选") && !s.contains("已在自选")) {
                 Rect r = new Rect();
                 try { node.getBoundsInScreen(r); } catch (Exception ignore) {}
                 out.add(new TextPiece(s, r.top));
@@ -350,13 +396,31 @@ public class FloatingAssistService extends AccessibilityService {
             curBox.addView(tv("识别到当前品种", 10, SUB, false));
             curBox.addView(tv(currentName + "  " + currentSymbol, 14, BLUE, true));
             curBox.addView(actionRow(currentSymbol, currentName));
+            final boolean inWl = inWatchlist(this, currentSymbol);
+            Button addBtn = miniBtn(inWl ? "★ 已在自选" : "☆ 加入自选",
+                    inWl ? SUB : "#fbbf24", new View.OnClickListener() {
+                        @Override public void onClick(View v) {
+                            boolean ok = addWatchlist(FloatingAssistService.this, currentSymbol, currentName);
+                            Toast.makeText(FloatingAssistService.this,
+                                    ok ? "已加入自选：" + currentName + "（回到 App 自动同步）"
+                                       : (inWatchlist(FloatingAssistService.this, currentSymbol)
+                                            ? currentName + " 已在自选中" : "加入自选失败"),
+                                    Toast.LENGTH_SHORT).show();
+                            showPanel();
+                        }
+                    });
+            LinearLayout.LayoutParams abLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(30));
+            abLp.topMargin = dp(4);
+            addBtn.setLayoutParams(abLp);
+            curBox.addView(addBtn);
         } else {
             curBox.addView(tv("未识别到当前品种（可在下方自选里选，或切到同花顺行情页再点开）", 10, SUB, false));
         }
         root.addView(curBox);
 
         // 自选清单
-        TextView wsTitle = tv("⭐ 自选品种（网页里维护）", 11, SUB, true);
+        TextView wsTitle = tv("⭐ 自选品种（网页 / 悬浮辅助维护）", 11, SUB, true);
         LinearLayout.LayoutParams wtLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         wtLp.topMargin = dp(9);
@@ -372,7 +436,7 @@ public class FloatingAssistService extends AccessibilityService {
                     .getString(KEY_WATCHLIST, "[]"));
         } catch (Exception e) { wl = new JSONArray(); }
         if (wl.length() == 0) {
-            list.addView(tv("还没有自选：打开 App →「自选」页添加，会同步到这里", 10, SUB, false));
+            list.addView(tv("还没有自选：点上方「☆ 加入自选」，或在 App 自选页添加", 10, SUB, false));
         } else {
             for (int i = 0; i < wl.length(); i++) {
                 JSONObject o = wl.optJSONObject(i);

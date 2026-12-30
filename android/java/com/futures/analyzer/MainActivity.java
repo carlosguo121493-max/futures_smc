@@ -325,6 +325,12 @@ public class MainActivity extends Activity {
             FloatingAssistService.saveWatchlist(MainActivity.this, json);
         }
 
+        /** 悬浮辅助内加入的自选条目，网页拉取后合并回 localStorage */
+        @JavascriptInterface
+        public String takePendingWatch() {
+            return FloatingAssistService.takePendingWatch(MainActivity.this);
+        }
+
         /** 网页同步品种表给悬浮辅助服务(做界面文字识别) */
         @JavascriptInterface
         public void syncVarieties(String json) {

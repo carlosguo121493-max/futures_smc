@@ -9923,7 +9923,21 @@ if ($('assistOpenBtn')) $('assistOpenBtn').addEventListener('click', () => {
   }
 });
 
+// 拉取悬浮辅助内新增的自选条目，合并回网页 localStorage（避免网页下次同步时覆盖掉）
+function _watchPullPending() {
+  if (!window.AndroidPlan || typeof window.AndroidPlan.takePendingWatch !== 'function') return;
+  try {
+    const arr = JSON.parse(window.AndroidPlan.takePendingWatch() || '[]');
+    if (!Array.isArray(arr) || !arr.length) return;
+    let added = 0;
+    arr.forEach(x => { if (x && x.symbol && _watchAdd(x.symbol, x.name)) added++; });
+    if (added) toast(`已同步悬浮辅助加入的自选 ${added} 个`);
+  } catch (e) {}
+}
 // 初始化
 renderWatchlistPanel();
 _watchSyncNative();
+_watchPullPending();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) _watchPullPending(); });
+window.addEventListener('pageshow', _watchPullPending);
 refreshAssistStatus();
