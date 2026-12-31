@@ -9202,11 +9202,20 @@ function tapeRoadMapSvg(d) {
   const step = prof.length > 1 ? (pHi - pLo) / (prof.length - 1) : 1;
   const barW = Math.max(2.2, plotW * (step / (dMax - dMin)) * 0.84);
   const baseY = 112, maxH = 62;
-  const bars = prof.map(x => {
+  const bars = prof.map((x, i) => {
     const h = Math.max(2, x.vol / maxv * maxH);
     const cx = xOf(x.price);
     const above = x.price >= price;
-    return `<rect x="${(cx - barW / 2).toFixed(1)}" y="${(baseY - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${above ? 'rgba(248,81,73,.58)' : 'rgba(46,230,168,.52)'}"/>`;
+    return `<rect class="road-bar" data-i="${i}" data-price="${x.price}" data-vol="${x.vol}" data-side="${above ? 'up' : 'down'}" x="${(cx - barW / 2).toFixed(1)}" y="${(baseY - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${above ? 'rgba(248,81,73,.58)' : 'rgba(46,230,168,.52)'}"/>`;
+  }).join('');
+  // 每根量柱配一块透明命中带(相邻柱中点切分, 无空隙): 柱体窄, 手指/鼠标更容易挪上去看价格
+  const hits = prof.map((x, i) => {
+    const cx = xOf(x.price);
+    const hx0 = i > 0 ? (cx + xOf(prof[i - 1].price)) / 2 : padX;
+    const hx1 = i < prof.length - 1 ? (cx + xOf(prof[i + 1].price)) / 2 : W - padX;
+    const hw = Math.max(6, hx1 - hx0);
+    const h = Math.max(2, x.vol / maxv * maxH);
+    return `<rect class="road-bar-hit" data-i="${i}" data-price="${x.price}" data-vol="${x.vol}" data-side="${x.price >= price ? 'up' : 'down'}" data-cx="${cx.toFixed(1)}" data-top="${(baseY - h).toFixed(1)}" x="${hx0.toFixed(1)}" y="26" width="${hw.toFixed(1)}" height="88" fill="rgba(255,255,255,.001)" pointer-events="all"/>`;
   }).join('');
   // 各价位竖直参考线(柱状区) + 路面上图标
   const guide = (p, color) => `<line x1="${xOf(p).toFixed(1)}" y1="26" x2="${xOf(p).toFixed(1)}" y2="112" stroke="${color}" stroke-width=".9" stroke-dasharray="3 3" opacity=".5"/>`;
@@ -9259,7 +9268,7 @@ function tapeRoadMapSvg(d) {
     const ch = (ox, op) => `<path d="M${ox.toFixed(1)} ${y - 6} l${(5.5 * dx).toFixed(1)} 6 l${(-5.5 * dx).toFixed(1)} 6" fill="none" stroke="${arrowColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`;
     chevrons = ch(x0, .95) + ch(x0 + 6.5, .55);
   }
-  return `<svg class="road-map" viewBox="0 22 ${W} 184" role="img" aria-label="盘口路况示意图">` +
+  return `<div class="road-map-wrap"><svg class="road-map" viewBox="0 22 ${W} 184" role="img" aria-label="盘口路况示意图">` +
     `<rect x="${padX}" y="116" width="${plotW}" height="44" rx="6" fill="rgba(148,163,184,.10)" stroke="rgba(148,163,184,.28)"/>` +
     `<line x1="${padX}" y1="${laneY}" x2="${W - padX}" y2="${laneY}" stroke="rgba(226,232,240,.28)" stroke-width="1" stroke-dasharray="7 7"/>` +
     `<text x="${padX + 4}" y="125" fill="#7ee6c0" font-size="6.8" opacity=".75" font-family="sans-serif">获利区</text>` +
@@ -9273,8 +9282,42 @@ function tapeRoadMapSvg(d) {
     roadGlyph('barrier', stopsDnX, laneY, 23, '#3fb950') +
     roadGlyph('barrier', stopsUpX, laneY, 23, '#f85149') +
     roadGlyph('car', priceX, laneY, 24, '#58a6ff') +
-    topLabels + botLabels +
-    `</svg>`;
+    topLabels + botLabels + hits +
+    `</svg><div class="road-tip" hidden aria-hidden="true"></div></div>`;
+}
+// 量柱悬停/触摸: 显示该柱对应价格与换手占比, 并高亮柱子
+function bindTapeRoadTips(root) {
+  root.querySelectorAll('.road-map-wrap').forEach(wrap => {
+    const tip = wrap.querySelector('.road-tip'), svg = wrap.querySelector('svg.road-map');
+    if (!tip || !svg) return;
+    const bars = [...svg.querySelectorAll('.road-bar')];
+    let cur = null;
+    const hide = () => { tip.hidden = true; if (cur) { cur.classList.remove('on'); cur = null; } };
+    const show = hit => {
+      const bar = bars.find(b => b.dataset.i === hit.dataset.i);
+      if (cur && cur !== bar) cur.classList.remove('on');
+      cur = bar || null;
+      if (cur) cur.classList.add('on');
+      tip.innerHTML = `<b>价格 ${_hesc(hit.dataset.price)}</b><span>该价位换手 ${_hesc(hit.dataset.vol)}% · ${hit.dataset.side === 'up' ? '现价上方 · 套牢区' : '现价下方 · 获利区'}</span>`;
+      const cx = Number(hit.dataset.cx) || 180;
+      const topY = Number(hit.dataset.top) || 60;
+      tip.style.left = Math.max(15, Math.min(85, cx / 360 * 100)).toFixed(1) + '%';
+      tip.style.top = Math.max(24, ((topY - 22) / 184) * 100).toFixed(1) + '%';
+      tip.hidden = false;
+    };
+    const pick = e => (e.target && e.target.closest) ? e.target.closest('.road-bar-hit') : null;
+    svg.addEventListener('pointermove', e => { const h = pick(e); if (h) show(h); else hide(); });
+    svg.addEventListener('pointerdown', e => { const h = pick(e); if (h) show(h); else hide(); });
+    svg.addEventListener('pointerleave', hide);
+    svg.addEventListener('pointercancel', hide);
+    svg.addEventListener('touchmove', e => {
+      const t = e.touches && e.touches[0]; if (!t) return;
+      const el = document.elementFromPoint(t.clientX, t.clientY);
+      const h = el && el.closest ? el.closest('.road-bar-hit') : null;
+      if (h) show(h); else hide();
+    }, { passive: true });
+    svg.addEventListener('touchend', () => setTimeout(hide, 1800));
+  });
 }
 
 function renderTape(d) {
@@ -9290,6 +9333,7 @@ function renderTape(d) {
     const ws = d.walls.raw || [];
     wallsHtml = `<div class="desk-sec">期权持仓墙</div><div class="tape-walls">${ws.map(w => `<span>${escHtml(w.strike || w.price || '')} ${escHtml(w.type || '')} · ${w.oi || w.volume || ''}</span>`).join('') || '暂无密集档'}</div>`;
   }
+  const roadMap = tapeRoadMapSvg(d);
   body.innerHTML = `
     <div class="desk-kpis">
       <div class="desk-kpi"><span>现价</span><b>${d.price}</b></div>
@@ -9298,7 +9342,7 @@ function renderTape(d) {
       <div class="desk-kpi"><span>上方空头止损带</span><b class="up">${st.up}</b></div>
       <div class="desk-kpi"><span>下方多头止损带</span><b class="down">${st.down}</b></div>
     </div>
-    ${tapeRoadMapSvg(d) ? `<div class="desk-sec">${roadIcon('road')} 路况示意 <small>小车=现价(箭头/车头=近5根方向) · 路障=止损堵点 · 柱子越高=该价位换手越多 · 绿=现价下方 · 红=现价上方</small></div>${tapeRoadMapSvg(d)}` : ''}
+    ${roadMap ? `<div class="desk-sec">${roadIcon('road')} 路况示意 <small>小车=现价(箭头/车头=近5根方向) · 路障=止损堵点 · 柱子越高=该价位换手越多 · 绿=现价下方 · 红=现价上方 · 悬停/滑动量柱看对应价格</small></div>${roadMap}` : ''}
     ${tapeRoadHtml(d)}
     <div class="desk-sec">数字明细</div>
     ${bar('获利盘（现价下方）', ch.profit_pct, 'down')}
@@ -9309,6 +9353,7 @@ function renderTape(d) {
     ${absorptionHtml(d.absorption)}
     <button class="road-kline-btn" id="tapeNoteClick">在 K 线图上直观看价位线 →</button>
     <div class="desk-foot">${escHtml(d.disclaimer)}</div>`;
+  if (roadMap) bindTapeRoadTips(body);
   const noteEl = $('tapeNoteClick');
   if (noteEl) noteEl.addEventListener('click', () => openTapeKline(d));
 }
